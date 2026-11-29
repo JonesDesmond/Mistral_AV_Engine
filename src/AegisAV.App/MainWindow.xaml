@@ -59,7 +59,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Scan status" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
-                                <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding ScanProgressValue}" Margin="0,8,0,6"
+                                <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding ScanProgressValue, Mode=OneWay}" Margin="0,8,0,6"
                                              Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
                                 <TextBlock Text="{Binding ScanText}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding ScanStats}" Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,2,0,0"/>
@@ -84,7 +84,7 @@
                             </StackPanel>
                             <Button Style="{StaticResource ActionButton}" Content="Update Database" Command="{Binding UpdateDatabaseCommand}"
                                     HorizontalAlignment="Left"/>
-                            <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding UpdateProgressValue}" Margin="0,10,0,6"
+                            <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding UpdateProgressValue, Mode=OneWay}" Margin="0,10,0,6"
                                          Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
                             <TextBlock Text="{Binding UpdateText}" Foreground="{StaticResource TextDimBrush}"/>
                             <TextBlock Text="Signatures: {Binding SignatureCountText}   |   Last updated: {Binding LastUpdated}   {Binding DbVersions}"
