@@ -45,7 +45,7 @@
                                     <TextBlock Text="signatures loaded" FontSize="11" Foreground="{StaticResource TextDimBrush}"/>
                                     <TextBlock Text="{Binding DbVersions}" FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,2,0,0"/>
                                     <TextBlock FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,6,0,0">
-                                        <Run Text="Last updated: "/><Run Text="{Binding LastUpdated}"/>
+                                        <Run Text="Last updated: "/><Run Text="{Binding LastUpdated, Mode=OneWay}"/>
                                     </TextBlock>
                                 </StackPanel>
                             </Border>
@@ -90,9 +90,9 @@
                                          Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
                             <TextBlock Text="{Binding UpdateText}" Foreground="{StaticResource TextDimBrush}"/>
                             <TextBlock Margin="0,6,0,0">
-                                <Run Text="Signatures: "/><Run Text="{Binding SignatureCountText}"/>
-                                <Run Text="   |   Last updated: "/><Run Text="{Binding LastUpdated}"/>
-                                <Run Text=" "/><Run Text="{Binding DbVersions}"/>
+                                <Run Text="Signatures: "/><Run Text="{Binding SignatureCountText, Mode=OneWay}"/>
+                                <Run Text="   |   Last updated: "/><Run Text="{Binding LastUpdated, Mode=OneWay}"/>
+                                <Run Text=" "/><Run Text="{Binding DbVersions, Mode=OneWay}"/>
                             </TextBlock>
                         </StackPanel>
                     </Border>
