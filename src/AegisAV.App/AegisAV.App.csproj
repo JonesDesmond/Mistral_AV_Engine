@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>AegisAV</AssemblyName>
+    <RootNamespace>AegisAV.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AegisAV.Engine\AegisAV.Engine.csproj" />
+    <ProjectReference Include="..\AegisAV.Updater\AegisAV.Updater.csproj" />
+    <ProjectReference Include="..\AegisAV.Shared\AegisAV.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

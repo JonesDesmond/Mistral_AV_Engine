@@ -1,0 +1,51 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.Shared", "src\AegisAV.Shared\AegisAV.Shared.csproj", "{D20A4FF7-0C3A-41D2-B255-6596F503E549}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.Engine", "src\AegisAV.Engine\AegisAV.Engine.csproj", "{ACF5801D-6A94-4380-A14C-9A0F4584CF68}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.Updater", "src\AegisAV.Updater\AegisAV.Updater.csproj", "{56794FF1-3267-49A5-B93C-63D6A542984B}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.Service", "src\AegisAV.Service\AegisAV.Service.csproj", "{D05982CC-D637-4032-A884-32B0C23D6A1F}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.App", "src\AegisAV.App\AegisAV.App.csproj", "{1E6CFE71-8030-4265-BFBC-7AF165909458}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AegisAV.Tests", "tests\AegisAV.Tests\AegisAV.Tests.csproj", "{546B03E1-6025-4DAB-B91D-0D848C0E8EE7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D20A4FF7-0C3A-41D2-B255-6596F503E549}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D20A4FF7-0C3A-41D2-B255-6596F503E549}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D20A4FF7-0C3A-41D2-B255-6596F503E549}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D20A4FF7-0C3A-41D2-B255-6596F503E549}.Release|Any CPU.Build.0 = Release|Any CPU
+		{ACF5801D-6A94-4380-A14C-9A0F4584CF68}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ACF5801D-6A94-4380-A14C-9A0F4584CF68}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ACF5801D-6A94-4380-A14C-9A0F4584CF68}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ACF5801D-6A94-4380-A14C-9A0F4584CF68}.Release|Any CPU.Build.0 = Release|Any CPU
+		{56794FF1-3267-49A5-B93C-63D6A542984B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{56794FF1-3267-49A5-B93C-63D6A542984B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{56794FF1-3267-49A5-B93C-63D6A542984B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{56794FF1-3267-49A5-B93C-63D6A542984B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D05982CC-D637-4032-A884-32B0C23D6A1F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D05982CC-D637-4032-A884-32B0C23D6A1F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D05982CC-D637-4032-A884-32B0C23D6A1F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D05982CC-D637-4032-A884-32B0C23D6A1F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1E6CFE71-8030-4265-BFBC-7AF165909458}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1E6CFE71-8030-4265-BFBC-7AF165909458}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1E6CFE71-8030-4265-BFBC-7AF165909458}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1E6CFE71-8030-4265-BFBC-7AF165909458}.Release|Any CPU.Build.0 = Release|Any CPU
+		{546B03E1-6025-4DAB-B91D-0D848C0E8EE7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{546B03E1-6025-4DAB-B91D-0D848C0E8EE7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{546B03E1-6025-4DAB-B91D-0D848C0E8EE7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{546B03E1-6025-4DAB-B91D-0D848C0E8EE7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
