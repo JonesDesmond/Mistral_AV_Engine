@@ -82,7 +82,7 @@ Drop custom rules as `*.yar` files into `%ProgramData%\AegisAV\rules\`. They are
 
 ## Safe testing with EICAR
 
-The [EICAR test string](https://www.eicar.org/download-anti-malware-testfile/) is a harmless 68-byte file that every AV engine detects:
+The [EICAR test string](https://www.eicar.org/download-anti-malware-testfile/) is a harmless 68-byte file that every AV engine detects. **First add the Defender exclusion below** (otherwise Defender blocks access to the EICAR file itself). The automated unit tests use a synthetic hash instead of the EICAR content so they run without any exclusion:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\eicar-test.ps1

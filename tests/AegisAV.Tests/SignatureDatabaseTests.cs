@@ -26,7 +26,7 @@ public class SignatureDatabaseTests : IDisposable
         Assert.Equal("Eicar.Test-File", db.MatchHash("MD5", "44D88612FEA8A8F36DE82E1278ABB02F"));
         Assert.Null(db.MatchHash("MD5", "00000000000000000000000000000000"));
 
-        byte[] buffer = { 0x00, 0x6a, 0x7a, 0x11, 0x42, 0x00 };
+        byte[] buffer = { 0x00, 0x6a, 0x7a, 0x11, 0x99, 0x42, 0x00 };
         var matches = db.MatchPatterns(buffer).ToList();
         Assert.Single(matches);
         Assert.Equal("Test.HexSig", matches[0].Name);

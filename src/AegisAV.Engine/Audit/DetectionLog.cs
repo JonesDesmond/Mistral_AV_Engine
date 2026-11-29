@@ -32,7 +32,7 @@ public sealed class DetectionLog
 
     private SqliteConnection Open()
     {
-        var conn = new SqliteConnection($"Data Source={_dbPath}");
+        var conn = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
         conn.Open();
         return conn;
     }

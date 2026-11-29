@@ -1,3 +1,4 @@
+using AegisAV.Engine.Crypto;
 using AegisAV.Engine.Pe;
 using AegisAV.Engine.Quarantine;
 using AegisAV.Engine.Scanning;
@@ -15,29 +16,36 @@ public class ScannerAndPeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, true);
 
-    [Fact]
-    public async Task EicarFile_IsDetectedByBuiltinHashSignature()
-    {
-        var path = Path.Combine(_dir, "eicar-test.txt");
-        await File.WriteAllTextAsync(path, BuiltinSignatures.EicarString);
+    private const string SyntheticPayload = "synthetic test payload - not real malware";
 
+    [Fact]
+    public async Task KnownHashFile_IsDetectedBySignature()
+    {
+        // Synthetic content + its own hash, so the test does not depend on the
+        // EICAR string (which Windows Defender blocks in %TEMP% without an exclusion).
+        var path = Path.Combine(_dir, "sample.bin");
+        await File.WriteAllTextAsync(path, SyntheticPayload);
+
+        var hashes = await FileHasher.ComputeAsync(path);
         var db = new SignatureDatabase();
-        BuiltinSignatures.AddTo(db);
+        db.AddHash("SHA256", hashes.Sha256, "Test.Synthetic");
+
         var scanner = new Scanner(db);
         var opts = new ScannerOptions { AutoQuarantine = false };
 
         var outcome = await scanner.ScanFileAsync(path, opts);
 
         Assert.NotNull(outcome.Threat);
-        Assert.Equal("Eicar.Test-File", outcome.Threat!.ThreatName);
+        Assert.Equal("Test.Synthetic", outcome.Threat!.ThreatName);
         Assert.Equal("Signature", outcome.Threat.DetectionKind);
     }
 
     [Fact]
     public async Task Quarantine_EncryptsMovesAndRestores()
     {
-        var path = Path.Combine(_dir, "eicar-test.txt");
-        await File.WriteAllTextAsync(path, BuiltinSignatures.EicarString);
+        var path = Path.Combine(_dir, "sample.bin");
+        await File.WriteAllTextAsync(path, SyntheticPayload);
+        var hashes = await FileHasher.ComputeAsync(path);
 
         var qDir = Path.Combine(_dir, "quarantine");
         var dbPath = Path.Combine(_dir, "test.db");
@@ -45,9 +53,9 @@ public class ScannerAndPeTests : IDisposable
 
         var threat = new ThreatInfo
         {
-            ThreatName = "Eicar.Test-File",
+            ThreatName = "Test.Synthetic",
             FilePath = path,
-            Sha256 = "275A021BBFB6489E54D471899F7DB9D1663FC695EC2FE2A2C4538AABF651FD0F",
+            Sha256 = hashes.Sha256,
             DetectionKind = "Signature"
         };
 
@@ -57,15 +65,15 @@ public class ScannerAndPeTests : IDisposable
         Assert.True(File.Exists(Path.Combine(qDir, record.QuarantineFileName)));
         var vaultBytes = await File.ReadAllBytesAsync(Path.Combine(qDir, record.QuarantineFileName));
         Assert.True(vaultBytes.AsSpan(0, 4).SequenceEqual("QAV1"u8));
-        Assert.DoesNotContain(BuiltinSignatures.EicarString, System.Text.Encoding.ASCII.GetString(vaultBytes));
+        Assert.DoesNotContain(SyntheticPayload, System.Text.Encoding.ASCII.GetString(vaultBytes));
 
         var items = manager.List();
         Assert.Single(items);
-        Assert.Equal("Eicar.Test-File", items[0].ThreatName);
+        Assert.Equal("Test.Synthetic", items[0].ThreatName);
 
         var restoreDir = Path.Combine(_dir, "restored");
         var restoredPath = await manager.RestoreAsync(record.Id, restoreDir);
-        Assert.Equal(BuiltinSignatures.EicarString, await File.ReadAllTextAsync(restoredPath));
+        Assert.Equal(SyntheticPayload, await File.ReadAllTextAsync(restoredPath));
 
         await manager.DeletePermanentlyAsync(record.Id);
         Assert.Empty(manager.List());

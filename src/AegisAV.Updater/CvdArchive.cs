@@ -60,7 +60,7 @@ public static class CvdArchive
             var f = raw.Trim();
             if (f.Length == 32 && f.All(Uri.IsHexDigit) && result.Md5OfBody == null)
             {
-                result.Md5OfBody = f;
+                result.Md5OfBody = f.ToUpperInvariant();
                 continue;
             }
             if (version == null && uint.TryParse(f, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
