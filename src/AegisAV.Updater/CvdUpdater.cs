@@ -11,6 +11,17 @@ namespace AegisAV.Updater;
 /// </summary>
 public sealed class CvdUpdater
 {
+    private sealed class HttpStatusException : HttpRequestException
+    {
+        public TimeSpan? RetryAfter { get; }
+
+        public HttpStatusException(string message, System.Net.HttpStatusCode statusCode, TimeSpan? retryAfter)
+            : base(message, null, statusCode)
+        {
+            RetryAfter = retryAfter;
+        }
+    }
+
     public const string DefaultMirror = "https://database.clamav.net";
     public const string UserAgent = "CVDUPDATE/1.0";
 
@@ -44,29 +55,41 @@ public sealed class CvdUpdater
                 foreach (var candidate in candidates)
                 {
                     if (downloaded != null) break;
-                    for (int attempt = 1; attempt <= 2 && downloaded == null; attempt++)
+                    const int maxAttempts = 5;
+                    for (int attempt = 1; attempt <= maxAttempts && downloaded == null; attempt++)
                     {
                         try
                         {
                             downloaded = await DownloadAsync($"{mirror}/{candidate}", progress, ct).ConfigureAwait(false);
                         }
-                        catch (HttpRequestException h) when (h.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        catch (HttpStatusException h) when (h.StatusCode == System.Net.HttpStatusCode.NotFound)
                         {
                             errors.Add($"{candidate}: HTTP 404 (not on this mirror), trying next candidate");
                             break;
                         }
+                        catch (HttpStatusException h) when (h.StatusCode == System.Net.HttpStatusCode.TooManyRequests || (int?)h.StatusCode >= 500)
+                        {
+                            var delay = h.RetryAfter ?? TimeSpan.FromSeconds(5 * attempt);
+                            errors.Add($"{candidate} (attempt {attempt}): HTTP {(int?)h.StatusCode}, retrying in {(int)delay.TotalSeconds}s");
+                            await Task.Delay(delay, ct).ConfigureAwait(false);
+                        }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
                             errors.Add($"{candidate} (attempt {attempt}): {ex.GetType().Name}: {ex.Message}");
-                            if (attempt == 1)
-                                await Task.Delay(1500, ct).ConfigureAwait(false);
+                            if (attempt < maxAttempts)
+                                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct).ConfigureAwait(false);
                         }
                     }
                 }
                 if (downloaded != null)
+                {
                     result.DownloadedFiles.Add(downloaded);
+                    await Task.Delay(2000, ct).ConfigureAwait(false); // be polite to the mirror between files
+                }
                 else
+                {
                     errors.Add($"{name}: unavailable on {mirror}");
+                }
             }
 
             foreach (var file in result.DownloadedFiles.ToList())
@@ -122,8 +145,18 @@ public sealed class CvdUpdater
 
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException(
-                $"HTTP {(int)response.StatusCode} {response.ReasonPhrase} for {url}", null, response.StatusCode);
+        {
+            TimeSpan? retryAfter = null;
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && response.Headers.RetryAfter != null)
+            {
+                if (response.Headers.RetryAfter.Delta is { } delta)
+                    retryAfter = delta;
+                else if (response.Headers.RetryAfter.Date is { } date)
+                    retryAfter = date - DateTimeOffset.UtcNow;
+            }
+            throw new HttpStatusException(
+                $"HTTP {(int)response.StatusCode} {response.ReasonPhrase} for {url}", response.StatusCode, retryAfter);
+        }
 
         var name = fileName ?? url.Substring(url.LastIndexOf('/') + 1);
         if (name.Contains('?')) name = name[..name.IndexOf('?')];
