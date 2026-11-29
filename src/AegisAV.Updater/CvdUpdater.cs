@@ -43,11 +43,17 @@ public sealed class CvdUpdater
                 string? downloaded = null;
                 foreach (var candidate in candidates)
                 {
+                    if (downloaded != null) break;
                     for (int attempt = 1; attempt <= 2 && downloaded == null; attempt++)
                     {
                         try
                         {
                             downloaded = await DownloadAsync($"{mirror}/{candidate}", progress, ct).ConfigureAwait(false);
+                        }
+                        catch (HttpRequestException h) when (h.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        {
+                            errors.Add($"{candidate}: HTTP 404 (not on this mirror), trying next candidate");
+                            break;
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
@@ -56,15 +62,11 @@ public sealed class CvdUpdater
                                 await Task.Delay(1500, ct).ConfigureAwait(false);
                         }
                     }
-                    if (downloaded != null) break;
                 }
-                if (downloaded == null)
-                {
-                    result.Success = false;
-                    result.Message = $"Could not download {name} from {mirror}. " + string.Join(" | ", errors);
-                    return result;
-                }
-                result.DownloadedFiles.Add(downloaded);
+                if (downloaded != null)
+                    result.DownloadedFiles.Add(downloaded);
+                else
+                    errors.Add($"{name}: unavailable on {mirror}");
             }
 
             foreach (var file in result.DownloadedFiles.ToList())
@@ -94,7 +96,7 @@ public sealed class CvdUpdater
                 }
             }
 
-            result.Success = result.DownloadedFiles.Count > 0;
+            result.Success = result.DownloadedFiles.Any(f => f.Contains("main", StringComparison.OrdinalIgnoreCase));
             result.Message = $"Updated {result.DownloadedFiles.Count} database file(s); " +
                              $"{result.ExtractedFiles.Count} signature file(s) installed." +
                              (errors.Count > 0 ? " Warnings: " + string.Join(" | ", errors) : string.Empty);
@@ -119,7 +121,9 @@ public sealed class CvdUpdater
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
 
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                $"HTTP {(int)response.StatusCode} {response.ReasonPhrase} for {url}", null, response.StatusCode);
 
         var name = fileName ?? url.Substring(url.LastIndexOf('/') + 1);
         if (name.Contains('?')) name = name[..name.IndexOf('?')];
