@@ -34,27 +34,36 @@ public sealed class CvdUpdater
         var mirror = string.IsNullOrWhiteSpace(mirrorUrl) ? DefaultMirror : mirrorUrl.Trim().TrimEnd('/');
         var result = new UpdateResult { CompletedUtc = DateTime.UtcNow };
 
+        var errors = new List<string>();
         try
         {
             foreach (var name in DefaultDatabases)
             {
                 var candidates = name == "daily.cvd" ? new[] { "daily.cvd", "daily.cld" } : new[] { name };
                 string? downloaded = null;
-                Exception? lastError = null;
                 foreach (var candidate in candidates)
                 {
-                    try
+                    for (int attempt = 1; attempt <= 2 && downloaded == null; attempt++)
                     {
-                        downloaded = await DownloadAsync($"{mirror}/{candidate}", progress, ct).ConfigureAwait(false);
-                        break;
+                        try
+                        {
+                            downloaded = await DownloadAsync($"{mirror}/{candidate}", progress, ct).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            errors.Add($"{candidate} (attempt {attempt}): {ex.GetType().Name}: {ex.Message}");
+                            if (attempt == 1)
+                                await Task.Delay(1500, ct).ConfigureAwait(false);
+                        }
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        lastError = ex;
-                    }
+                    if (downloaded != null) break;
                 }
                 if (downloaded == null)
-                    throw new HttpRequestException($"Could not download {name} from {mirror}: {lastError?.Message}");
+                {
+                    result.Success = false;
+                    result.Message = $"Could not download {name} from {mirror}. " + string.Join(" | ", errors);
+                    return result;
+                }
                 result.DownloadedFiles.Add(downloaded);
             }
 
@@ -69,8 +78,15 @@ public sealed class CvdUpdater
                         Phase = "Extracting signatures",
                         Percent = 0
                     });
-                    var extracted = await CvdArchive.ExtractAsync(file, _databaseDir, null, ct).ConfigureAwait(false);
-                    result.ExtractedFiles.AddRange(extracted.ExtractedFiles);
+                    try
+                    {
+                        var extracted = await CvdArchive.ExtractAsync(file, _databaseDir, null, ct).ConfigureAwait(false);
+                        result.ExtractedFiles.AddRange(extracted.ExtractedFiles);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        errors.Add($"extract {Path.GetFileName(file)}: {ex.GetType().Name}: {ex.Message}");
+                    }
                 }
                 else
                 {
@@ -78,14 +94,15 @@ public sealed class CvdUpdater
                 }
             }
 
-            result.Success = true;
+            result.Success = result.DownloadedFiles.Count > 0;
             result.Message = $"Updated {result.DownloadedFiles.Count} database file(s); " +
-                             $"{result.ExtractedFiles.Count} signature file(s) installed.";
+                             $"{result.ExtractedFiles.Count} signature file(s) installed." +
+                             (errors.Count > 0 ? " Warnings: " + string.Join(" | ", errors) : string.Empty);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             result.Success = false;
-            result.Message = ex.Message;
+            result.Message = $"{ex.GetType().Name}: {ex.Message}";
         }
 
         return result;
@@ -130,6 +147,8 @@ public sealed class CvdUpdater
                 });
             }
         }
+        if (total is > 0 && received < total.Value)
+            throw new IOException($"Truncated download of {name}: got {received} of {total.Value} bytes.");
 
         var ext = Path.GetExtension(name).ToLowerInvariant();
         if (ext is ".cvd" or ".cld" && !CvdArchive.LooksLikeCvd(tmpPath))
