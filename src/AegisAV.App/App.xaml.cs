@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using ContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
 using NotifyIcon = System.Windows.Forms.NotifyIcon;
@@ -12,6 +13,20 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (s, args) =>
+        {
+            try
+            {
+                File.AppendAllText(
+                    Path.Combine(Path.GetTempPath(), "AegisAV-crash.log"),
+                    $"[{DateTime.Now:o}] {args.Exception}\n\n");
+            }
+            catch { }
+            System.Windows.MessageBox.Show(args.Exception.ToString(),
+                "AegisAV error", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
+
         base.OnStartup(e);
 
         _tray = new NotifyIcon

@@ -6,6 +6,7 @@ using AegisAV.Engine.Scanning;
 using AegisAV.Engine.Signatures;
 using AegisAV.Engine.Watch;
 using AegisAV.Engine.Yara;
+using AegisAV.Shared;
 using AegisAV.Shared.Ipc;
 using AegisAV.Shared.Models;
 using AegisAV.Updater;
@@ -41,7 +42,7 @@ public sealed class AppController : IDisposable
 
     public AppController()
     {
-        DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AegisAV");
+        DataDir = DataPaths.ResolveDataDir();
         DbDir = Path.Combine(DataDir, "db");
         Directory.CreateDirectory(DataDir);
         Directory.CreateDirectory(DbDir);

@@ -6,6 +6,7 @@ using AegisAV.Engine.Scanning;
 using AegisAV.Engine.Signatures;
 using AegisAV.Engine.Watch;
 using AegisAV.Engine.Yara;
+using AegisAV.Shared;
 using AegisAV.Shared.Ipc;
 using AegisAV.Shared.Models;
 using Microsoft.Extensions.Hosting;
@@ -33,8 +34,7 @@ public sealed class ProtectionWorker : BackgroundService
     public ProtectionWorker(ILogger<ProtectionWorker> logger)
     {
         _logger = logger;
-        _dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AegisAV");
+        _dataDir = DataPaths.ResolveDataDir();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
