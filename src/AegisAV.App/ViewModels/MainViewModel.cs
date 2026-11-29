@@ -181,6 +181,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public Task ScanPathsAsync(IList<string> paths) => RunScanAsync(ScanMode.Custom, paths);
+
     private async Task RunScanAsync(ScanMode mode, IList<string>? customPaths = null)
     {
         if (_busy) return;

@@ -48,6 +48,20 @@ public partial class App : System.Windows.Application
         menu.Items.Add(exitItem);
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowMainWindow();
+
+        var scanPath = ParseScanArg(e.Args);
+        if (scanPath != null && MainWindow is MainWindow window)
+            _ = window.ViewModel.ScanPathsAsync(new[] { scanPath });
+    }
+
+    private static string? ParseScanArg(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals("--scan", StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        }
+        return null;
     }
 
     public void ShowMainWindow()

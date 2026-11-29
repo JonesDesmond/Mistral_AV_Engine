@@ -78,6 +78,15 @@ Nothing is scanned automatically: the shield starts OFF and scans run only when 
 - Process monitor uses WMI `Win32_ProcessStartTrace`; matching processes are hashed and terminated (requires the service/GUI to run elevated).
 - Persistence scanner audits `HKCU/HKLM ...\CurrentVersion\Run`, Startup folders, auto-start services, and scheduled tasks.
 
+### Explorer right-click: "Scan with AegisAV"
+```powershell
+dotnet build AegisAV.sln -c Release
+powershell -ExecutionPolicy Bypass -File tools\install-context-menu.ps1
+# right-click any file/folder/drive in Explorer -> "Scan with AegisAV"
+# remove again with: tools\remove-context-menu.ps1
+```
+Installs a per-user (HKCU, no admin) context-menu entry that launches `AegisAV.exe --scan <path>`, which opens the dashboard and immediately runs a Custom scan on the selected item.
+
 ### YARA
 Drop custom rules as `*.yar` files into `%ProgramData%\AegisAV\rules\`. They are compiled at startup and applied to every scanned file. YARA uses the native `libyara.dll` (x64) placed next to the executable or on PATH via P/Invoke; if it is not found, YARA scanning is disabled automatically.
 
