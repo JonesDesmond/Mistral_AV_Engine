@@ -29,19 +29,17 @@ public static class PeAnalyzer
     {
         "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread",
         "SetWindowsHookExA", "SetWindowsHookExW", "VirtualProtectEx",
-        "QueueUserAPC", "NtUnmapViewOfSection", "OpenProcess"
+        "QueueUserAPC", "NtUnmapViewOfSection"
     };
 
     private static readonly HashSet<string> SuspiciousApis = new(StringComparer.OrdinalIgnoreCase)
     {
-        "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread",
-        "SetWindowsHookExA", "SetWindowsHookExW", "VirtualProtectEx",
-        "QueueUserAPC", "NtUnmapViewOfSection", "OpenProcess",
-        "LoadLibraryA", "LoadLibraryW", "GetProcAddress", "WinExec",
-        "CreateProcessA", "CreateProcessW", "URLDownloadToFileA", "URLDownloadToFileW",
-        "ShellExecuteA", "ShellExecuteW", "InternetOpenA", "InternetOpenW",
-        "HttpSendRequestA", "HttpSendRequestW", "CryptAcquireContextA", "CryptAcquireContextW",
-        "AdjustTokenPrivileges", "RegSetValueExA", "RegSetValueExW"
+        "OpenProcess", "WinExec", "URLDownloadToFileA", "URLDownloadToFileW",
+        "LoadLibraryA", "LoadLibraryW", "GetProcAddress",
+        "CreateProcessA", "CreateProcessW", "ShellExecuteA", "ShellExecuteW",
+        "InternetOpenA", "InternetOpenW", "HttpSendRequestA", "HttpSendRequestW",
+        "CryptAcquireContextA", "CryptAcquireContextW", "AdjustTokenPrivileges",
+        "RegSetValueExA", "RegSetValueExW"
     };
 
     private static readonly string[] DocumentExtensions =
@@ -130,7 +128,7 @@ public static class PeAnalyzer
         if (report.NumberOfSections == 0 || report.NumberOfSections > 96)
         {
             report.Flags.Add($"Unusual section count ({report.NumberOfSections})");
-            report.RiskScore += 2;
+            report.RiskScore += 1;
         }
 
         foreach (var s in sections)
@@ -150,7 +148,7 @@ public static class PeAnalyzer
             if (ts > DateTimeOffset.UtcNow.AddDays(1))
             {
                 report.Flags.Add($"Future PE timestamp ({ts:yyyy-MM-dd HH:mm:ss} UTC)");
-                report.RiskScore += 2;
+                report.RiskScore += 1;
             }
         }
 
@@ -190,13 +188,13 @@ public static class PeAnalyzer
                             if (hintOff >= 0 && hintOff + 2 < data.Length)
                             {
                                 string api = ReadCString(data, hintOff + 2);
-                                if (SuspiciousApis.Contains(api))
+                                if (InjectionApis.Contains(api) || SuspiciousApis.Contains(api))
                                 {
                                     var qualified = $"{dll}!{api}";
                                     if (!report.SuspiciousImports.Contains(qualified))
                                     {
                                         report.SuspiciousImports.Add(qualified);
-                                        report.RiskScore += InjectionApis.Contains(api) ? 3 : 2;
+                                        report.RiskScore += InjectionApis.Contains(api) ? 4 : 1;
                                     }
                                 }
                             }
@@ -213,7 +211,7 @@ public static class PeAnalyzer
         if (mismatch != null)
         {
             report.Flags.Add(mismatch);
-            report.RiskScore += 3;
+            report.RiskScore += 4;
         }
 
         return report;

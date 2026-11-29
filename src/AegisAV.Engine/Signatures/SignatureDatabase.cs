@@ -140,7 +140,11 @@ public sealed class SignatureDatabase
             var candidate = parts[i].Trim();
             if (candidate.Length >= 8 && candidate.All(c => Uri.IsHexDigit(c) || c is '?' or '*' or '{' or '}' or '-'))
             {
-                try { _patterns.Add(HexSignature.Parse(name, candidate, null, offset)); }
+                try
+                {
+                    var sig = HexSignature.Parse(name, candidate, null, offset);
+                    if (sig.HasLiteral) _patterns.Add(sig);
+                }
                 catch (FormatException) { }
             }
         }

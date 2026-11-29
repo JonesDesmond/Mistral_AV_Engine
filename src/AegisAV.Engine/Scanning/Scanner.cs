@@ -17,7 +17,7 @@ public sealed class ScannerOptions
     public bool EnableHashSignatures { get; set; } = true;
     public bool EnableHeuristics { get; set; } = true;
     public bool EnableYara { get; set; } = true;
-    public int HeuristicRiskThreshold { get; set; } = 6;
+    public int HeuristicRiskThreshold { get; set; } = 8;
     public bool AutoQuarantine { get; set; } = true;
     public int MaxDegreeOfParallelism { get; set; } = Math.Max(1, Environment.ProcessorCount - 1);
     public int ThrottleDelayMs { get; set; }

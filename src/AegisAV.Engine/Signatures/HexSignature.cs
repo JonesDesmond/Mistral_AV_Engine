@@ -118,9 +118,12 @@ public sealed class HexSignature
         return int.TryParse(offset, out var n) ? n : null;
     }
 
+    public bool HasLiteral => _tokens.Any(t => t.Kind == TokenKind.Literal);
+
     public bool Matches(ReadOnlySpan<byte> data)
     {
         if (_tokens.Count == 0) return false;
+        if (!_tokens.Any(t => t.Kind is TokenKind.Literal or TokenKind.AnyByte)) return false;
 
         if (FixedOffset is int off)
             return off >= 0 && off <= data.Length && MatchTokens(0, off, data);

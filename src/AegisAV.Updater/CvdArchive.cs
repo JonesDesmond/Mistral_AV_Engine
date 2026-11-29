@@ -121,19 +121,39 @@ public static class CvdArchive
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
         Directory.CreateDirectory(destDir);
+
+        int b0, b1;
+        using (var fs = File.OpenRead(cvdPath))
+        {
+            fs.Position = HeaderSize;
+            b0 = fs.ReadByte();
+            b1 = fs.ReadByte();
+        }
+        bool gzipByMagic = b0 == 0x1F && b1 == 0x8B;
+
+        try
+        {
+            return await ExtractCoreAsync(cvdPath, destDir, gzipByMagic, progress, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // some .cld/.cvd variants use the opposite compression: retry once with the other mode
+            return await ExtractCoreAsync(cvdPath, destDir, !gzipByMagic, progress, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<ExtractResult> ExtractCoreAsync(string cvdPath, string destDir, bool useGzip,
+        IProgress<double>? progress, CancellationToken ct)
+    {
         var result = new ExtractResult();
 
         using var fs = File.OpenRead(cvdPath);
-        fs.Position = HeaderSize;
-        int b0 = fs.ReadByte();
-        int b1 = fs.ReadByte();
-
         var body = new MemoryStream();
         fs.Position = HeaderSize;
         await fs.CopyToAsync(body, ct).ConfigureAwait(false);
         body.Position = 0;
 
-        Stream tarStream = (b0 == 0x1F && b1 == 0x8B)
+        Stream tarStream = useGzip
             ? new GZipStream(body, CompressionMode.Decompress)
             : body;
 
