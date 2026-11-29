@@ -35,7 +35,7 @@ public sealed class AppController : IDisposable
     public IYaraEngine Yara { get; }
 
     public bool ServiceConnected { get; private set; }
-    public bool ShieldOn { get; private set; } = true;
+    public bool ShieldOn { get; private set; }
 
     public event Action<ThreatInfo>? ThreatDetected;
     public event Action<string>? StatusChanged;

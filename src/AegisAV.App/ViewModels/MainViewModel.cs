@@ -61,10 +61,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private Brush _statusBrush = BadBrush;
     public Brush StatusBrush { get => _statusBrush; private set => SetField(ref _statusBrush, value); }
 
-    private bool _shieldEnabled = true;
+    private bool _shieldEnabled;
     public bool ShieldEnabled { get => _shieldEnabled; private set { if (SetField(ref _shieldEnabled, value)) UpdateStatus(); } }
 
-    private string _shieldLabel = "Real-Time Shield: ON";
+    private string _shieldLabel = "Real-Time Shield: OFF";
     public string ShieldLabel { get => _shieldLabel; private set => SetField(ref _shieldLabel, value); }
 
     private double _updateProgress;
@@ -135,8 +135,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task InitializeAsync()
     {
         var connected = await _controller.TryConnectToServiceAsync();
-        Log(connected ? "Connected to AegisAV background service." : "Background service not running; using in-process protection.");
-        await _controller.SetShieldAsync(ShieldEnabled);
+        Log(connected ? "Connected to AegisAV background service." : "Background service not running; real-time protection is off until you enable it.");
     }
 
     private void OnThreat(ThreatInfo t)

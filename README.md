@@ -72,7 +72,8 @@ If the service is not running, the GUI runs the same engine in-process.
 - **Full** — all fixed drives, multi-threaded, with exclusion list and locked-file tolerance.
 - **Custom** — drag-and-drop style folder picker (Ctrl for multiple).
 
-### Real-time protection
+### Real-time protection (off by default)
+Nothing is scanned automatically: the shield starts OFF and scans run only when you click Quick/Full/Custom Scan (or explicitly enable the Real-Time Shield toggle).
 - File-system guard watches Downloads, Desktop, Temp, and Startup folders (`FileSystemWatcher` / `ReadDirectoryChangesW`) and scans new/changed files automatically.
 - Process monitor uses WMI `Win32_ProcessStartTrace`; matching processes are hashed and terminated (requires the service/GUI to run elevated).
 - Persistence scanner audits `HKCU/HKLM ...\CurrentVersion\Run`, Startup folders, auto-start services, and scheduled tasks.

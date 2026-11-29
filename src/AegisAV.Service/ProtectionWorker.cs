@@ -74,11 +74,11 @@ public sealed class ProtectionWorker : BackgroundService
             _logger.LogWarning("Threat detected: {Name} at {Path}", t.ThreatName, t.FilePath);
             Broadcast(new PipeMessage { Type = "threat", Threat = t });
         };
-        _protector.Start(includeProcessMonitor: true);
+        // Real-time protection stays OFF until a GUI client explicitly enables it
+        // (setShield=true); scans run only when the user requests them.
         _logger.LogInformation(
-            "Real-time protection started. Signatures loaded: {Count}. FS guard: {Fs}, process monitor: {Proc}{Error}",
-            _db.SignatureCount, _protector.FileSystemGuardActive, _protector.ProcessMonitorActive,
-            _protector.ProcessMonitorError is null ? "" : $" (error: {_protector.ProcessMonitorError})");
+            "Service ready. Signatures loaded: {Count}. Real-time protection is OFF until enabled from the GUI.",
+            _db.SignatureCount);
 
         await RunPipeServerAsync(stoppingToken).ConfigureAwait(false);
     }
@@ -143,7 +143,7 @@ public sealed class ProtectionWorker : BackgroundService
                         await PipeChannel.WriteAsync(writer, new PipeMessage
                         {
                             Type = "status",
-                            Text = $"shield=on;signatures={_db?.SignatureCount ?? 0}"
+                            Text = $"shield=off;signatures={_db?.SignatureCount ?? 0}"
                         }, ct).ConfigureAwait(false);
                         break;
                     case "setShield":
