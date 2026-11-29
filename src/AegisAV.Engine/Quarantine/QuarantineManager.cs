@@ -187,7 +187,15 @@ public sealed class QuarantineManager
     {
         var record = GetRecord(id);
         var src = Path.Combine(_dir, record.QuarantineFileName);
-        try { if (File.Exists(src)) File.Delete(src); } catch { }
+        try
+        {
+            if (File.Exists(src))
+            {
+                File.SetAttributes(src, FileAttributes.Normal);
+                File.Delete(src);
+            }
+        }
+        catch { }
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM Quarantine WHERE Id = $id;";
