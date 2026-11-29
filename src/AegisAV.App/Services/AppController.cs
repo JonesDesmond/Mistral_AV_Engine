@@ -29,6 +29,7 @@ public sealed class AppController : IDisposable
 
     public string DataDir { get; }
     public string DbDir { get; }
+    public AppSettings Settings { get; }
     public SignatureDatabase Database { get; private set; }
     public QuarantineManager Quarantine { get; }
     public DetectionLog Log { get; }
@@ -46,10 +47,13 @@ public sealed class AppController : IDisposable
         DbDir = Path.Combine(DataDir, "db");
         Directory.CreateDirectory(DataDir);
         Directory.CreateDirectory(DbDir);
+        Settings = AppSettings.Load(Path.Combine(DataDir, "settings.json"));
+        DebugLog.Write("App", $"dataDir={DataDir} dbDir={DbDir}");
 
         Database = new SignatureDatabase();
         BuiltinSignatures.AddTo(Database);
         try { Database.LoadDirectory(DbDir); } catch { }
+        DebugLog.Write("App", $"signatures loaded: {Database.SignatureCount} (files: {Database.LoadedFiles.Count})");
 
         Quarantine = new QuarantineManager(Path.Combine(DataDir, "Quarantine"), Path.Combine(DataDir, "aegis.db"));
         Log = new DetectionLog(Path.Combine(DataDir, "aegis.db"));
@@ -57,6 +61,23 @@ public sealed class AppController : IDisposable
         Yara = new NativeYaraEngine();
         if (Yara.IsAvailable)
             Yara.LoadRulesFromDirectory(Path.Combine(DataDir, "rules"));
+        DebugLog.Write("App", $"yara available={Yara.IsAvailable} rules={Yara.RuleCount}");
+    }
+
+    public void SaveSettings() => Settings.Save(Path.Combine(DataDir, "settings.json"));
+
+    public ScannerOptions BuildScannerOptions()
+    {
+        var o = ScannerOptions.CreateDefault();
+        o.MaxFileSizeBytes = Math.Max(1, Settings.MaxFileSizeMB) * 1024L * 1024;
+        o.ThrottleDelayMs = Math.Max(0, Settings.ThrottleDelayMs);
+        o.MaxDegreeOfParallelism = Math.Max(1, Settings.MaxDegreeOfParallelism);
+        o.HeuristicRiskThreshold = Math.Clamp(Settings.HeuristicRiskThreshold, 1, 20);
+        o.AutoQuarantine = Settings.AutoQuarantine;
+        o.EnableHeuristics = Settings.EnableHeuristics;
+        o.EnableYara = Settings.EnableYara;
+        o.Exclusions.AddRange(Settings.Exclusions);
+        return o;
     }
 
     public async Task<bool> TryConnectToServiceAsync()
@@ -70,12 +91,14 @@ public sealed class AppController : IDisposable
             _pipeWriter = new StreamWriter(pipe) { AutoFlush = true };
             await PipeChannel.WriteAsync(_pipeWriter, new PipeMessage { Type = "subscribe" }, _cts.Token).ConfigureAwait(false);
             ServiceConnected = true;
+            DebugLog.Write("IPC", "connected to background service pipe");
             _ = Task.Run(PipeLoopAsync);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
             ServiceConnected = false;
+            DebugLog.Write("IPC", "service pipe not available: " + ex.GetType().Name);
             return false;
         }
     }
@@ -103,6 +126,7 @@ public sealed class AppController : IDisposable
     public async Task SetShieldAsync(bool on)
     {
         ShieldOn = on;
+        DebugLog.Write("Shield", "set to " + (on ? "ON" : "OFF"));
         if (ServiceConnected && _pipeWriter != null)
         {
             try
@@ -118,7 +142,7 @@ public sealed class AppController : IDisposable
 
         if (_localProtector == null)
         {
-            _localProtector = new RealTimeProtector(Database, Quarantine, Log, Yara);
+            _localProtector = new RealTimeProtector(Database, Quarantine, Log, Yara, guardOptions: BuildScannerOptions());
             _localProtector.ThreatDetected += t => ThreatDetected?.Invoke(t);
         }
         if (on) _localProtector.Start(); else _localProtector.Stop();
@@ -128,6 +152,7 @@ public sealed class AppController : IDisposable
     {
         var updater = new CvdUpdater(DbDir);
         var result = await updater.UpdateAsync(mirror, progress, ct).ConfigureAwait(false);
+        DebugLog.Write("Update", (result.Success ? "OK: " : "FAILED: ") + result.Message);
         if (result.Success)
         {
             var db = new SignatureDatabase();

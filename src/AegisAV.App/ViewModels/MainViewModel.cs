@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
 using AegisAV.App.Services;
+using AegisAV.Shared;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
@@ -51,6 +53,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand RefreshQuarantineCommand { get; }
     public ICommand RestoreQuarantineCommand { get; }
     public ICommand DeleteQuarantineCommand { get; }
+    public ICommand SaveSettingsCommand { get; }
+    public ICommand OpenLogCommand { get; }
+    public ICommand OpenDataFolderCommand { get; }
+    public ICommand InstallContextMenuCommand { get; }
+    public ICommand RemoveContextMenuCommand { get; }
 
     public event Action<ThreatInfo>? ThreatDetected;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -97,6 +104,36 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _logText = "";
     public string LogText { get => _logText; private set => SetField(ref _logText, value); }
 
+    private int _maxFileSizeMB;
+    public int MaxFileSizeMB { get => _maxFileSizeMB; set => SetField(ref _maxFileSizeMB, value); }
+
+    private int _throttleDelayMs;
+    public int ThrottleDelayMs { get => _throttleDelayMs; set => SetField(ref _throttleDelayMs, value); }
+
+    private int _maxDegreeOfParallelism;
+    public int MaxDegreeOfParallelism { get => _maxDegreeOfParallelism; set => SetField(ref _maxDegreeOfParallelism, value); }
+
+    private int _heuristicRiskThreshold;
+    public int HeuristicRiskThreshold { get => _heuristicRiskThreshold; set => SetField(ref _heuristicRiskThreshold, value); }
+
+    private bool _autoQuarantine;
+    public bool AutoQuarantine { get => _autoQuarantine; set => SetField(ref _autoQuarantine, value); }
+
+    private bool _enableHeuristics = true;
+    public bool EnableHeuristics { get => _enableHeuristics; set => SetField(ref _enableHeuristics, value); }
+
+    private bool _enableYara = true;
+    public bool EnableYara { get => _enableYara; set => SetField(ref _enableYara, value); }
+
+    private string _exclusionsText = "";
+    public string ExclusionsText { get => _exclusionsText; set => SetField(ref _exclusionsText, value); }
+
+    private string _settingsStatus = "";
+    public string SettingsStatus { get => _settingsStatus; private set => SetField(ref _settingsStatus, value); }
+
+    private string _contextMenuStatus = "";
+    public string ContextMenuStatus { get => _contextMenuStatus; private set => SetField(ref _contextMenuStatus, value); }
+
     private QuarantineRecord? _selectedQuarantine;
     public QuarantineRecord? SelectedQuarantine
     {
@@ -124,6 +161,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RefreshQuarantineCommand = new RelayCommand(_ => RefreshQuarantine());
         RestoreQuarantineCommand = new RelayCommand(async _ => await RestoreSelectedAsync(), _ => !_busy && SelectedQuarantine != null);
         DeleteQuarantineCommand = new RelayCommand(async _ => await DeleteSelectedAsync(), _ => !_busy && SelectedQuarantine != null);
+        SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
+        OpenLogCommand = new RelayCommand(_ => OpenExplorerSelect(DebugLog.LogPath));
+        OpenDataFolderCommand = new RelayCommand(_ => OpenExplorerSelect(_controller.DataDir));
+        InstallContextMenuCommand = new RelayCommand(_ => { var exe = Environment.ProcessPath; ContextMenuStatus = exe == null ? "Cannot determine exe path." : ShellIntegration.Install(exe); });
+        RemoveContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Uninstall());
+
+        var s = _controller.Settings;
+        Mirror = string.IsNullOrWhiteSpace(s.Mirror) ? CvdUpdater.DefaultMirror : s.Mirror;
+        MaxFileSizeMB = (int)Math.Max(1, s.MaxFileSizeMB);
+        ThrottleDelayMs = s.ThrottleDelayMs;
+        MaxDegreeOfParallelism = s.MaxDegreeOfParallelism;
+        HeuristicRiskThreshold = s.HeuristicRiskThreshold;
+        AutoQuarantine = s.AutoQuarantine;
+        EnableHeuristics = s.EnableHeuristics;
+        EnableYara = s.EnableYara;
+        ExclusionsText = string.Join(Environment.NewLine, s.Exclusions);
+        if (Environment.ProcessPath is { } exePath && ShellIntegration.IsInstalled(exePath))
+            ContextMenuStatus = "Explorer context menu is installed for this exe.";
+        DebugLog.Write("UI", "view model initialized");
 
         foreach (var t in _controller.Log.Recent(200))
             History.Add(t);
@@ -140,6 +196,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void OnThreat(ThreatInfo t)
     {
+        DebugLog.Write("Threat", $"{t.ThreatName} | {t.FilePath} | {t.DetectionKind} | quarantined={t.Quarantined} | {t.Details}");
         WpfApplication.Current?.Dispatcher.Invoke(() =>
         {
             History.Insert(0, t);
@@ -192,7 +249,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             ScanText = $"Running {mode} scan...";
             ScanProgressValue = 0;
-            var request = new ScanRequest { Mode = mode };
+            var request = new ScanRequest { Mode = mode, Options = _controller.BuildScannerOptions() };
+            DebugLog.Write("Scan", $"start mode={mode} paths=[{string.Join(";", customPaths ?? new List<string>())}]");
             if (customPaths != null)
                 foreach (var p in customPaths) request.CustomPaths.Add(p);
 
@@ -204,6 +262,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             });
 
             var summary = await _controller.RunScanAsync(request, progress, CancellationToken.None);
+            DebugLog.Write("Scan", $"done mode={summary.Mode} files={summary.FilesScanned} threats={summary.Threats.Count} skipped={summary.FilesSkipped}");
+            foreach (var t in summary.Threats) DebugLog.Write("Scan", $"THREAT {t.ThreatName} {t.FilePath} ({t.DetectionKind})");
             ScanText = $"Scan finished: {summary.FilesScanned} files scanned, {summary.Threats.Count} threat(s), {summary.FilesSkipped} skipped.";
             ScanStats = $"Data scanned: {FormatBytes(summary.BytesScanned)}";
             Log($"Scan ({summary.Mode}) done: {summary.FilesScanned} files, {summary.Threats.Count} threats.");
@@ -251,6 +311,39 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ShieldEnabled = target;
         ShieldLabel = ShieldEnabled ? "Real-Time Shield: ON" : "Real-Time Shield: OFF";
         Log(ShieldEnabled ? "Real-time shield enabled." : "Real-time shield DISABLED - system at risk.");
+    }
+
+    private void SaveSettings()
+    {
+        var s = _controller.Settings;
+        s.Mirror = Mirror;
+        s.MaxFileSizeMB = Math.Max(1, MaxFileSizeMB);
+        s.ThrottleDelayMs = Math.Max(0, ThrottleDelayMs);
+        s.MaxDegreeOfParallelism = Math.Max(1, MaxDegreeOfParallelism);
+        s.HeuristicRiskThreshold = Math.Clamp(HeuristicRiskThreshold, 1, 20);
+        s.AutoQuarantine = AutoQuarantine;
+        s.EnableHeuristics = EnableHeuristics;
+        s.EnableYara = EnableYara;
+        s.Exclusions = ExclusionsText
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        _controller.SaveSettings();
+        SettingsStatus = $"Saved at {DateTime.Now:HH:mm:ss}";
+        DebugLog.Write("Settings", $"saved mirror={s.Mirror} maxMB={s.MaxFileSizeMB} throttle={s.ThrottleDelayMs} threads={s.MaxDegreeOfParallelism} heur={s.HeuristicRiskThreshold} quarantine={s.AutoQuarantine} yara={s.EnableYara} heurOn={s.EnableHeuristics} exclusions={s.Exclusions.Count}");
+    }
+
+    private static void OpenExplorerSelect(string path)
+    {
+        try
+        {
+            if (path.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !File.Exists(path))
+                File.WriteAllText(path, "");
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("UI", "open in explorer failed: " + ex.Message);
+        }
     }
 
     private void RefreshQuarantine()

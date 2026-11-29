@@ -24,10 +24,10 @@ public sealed class RealTimeProtector : IDisposable
     public string? ProcessMonitorError => _processMonitor.LastError;
 
     public RealTimeProtector(SignatureDatabase db, QuarantineManager? quarantine = null, DetectionLog? log = null,
-        IYaraEngine? yara = null, bool blockProcesses = true)
+        IYaraEngine? yara = null, bool blockProcesses = true, ScannerOptions? guardOptions = null)
     {
         _scanner = new Scanner(db, yara, quarantine, log);
-        _fileGuard = new FileSystemGuard(_scanner);
+        _fileGuard = new FileSystemGuard(_scanner, guardOptions);
         _processMonitor = new ProcessMonitor(db, blockProcesses);
 
         _scanner.ThreatFound += t => ThreatDetected?.Invoke(t);

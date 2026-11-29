@@ -1,95 +1,132 @@
 <Window x:Class="AegisAV.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AegisAV - Endpoint Protection" Height="680" Width="1020"
+        Title="AegisAV - Endpoint Protection" Width="1120" Height="720" MinWidth="960" MinHeight="600"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         WindowStartupLocation="CenterScreen">
-    <Grid Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-            <TextBlock DockPanel.Dock="Left" Text="AegisAV" FontSize="26" FontWeight="Bold"
-                       Foreground="{StaticResource AccentBrush}"/>
-            <TextBlock DockPanel.Dock="Left" Text="  endpoint protection" FontSize="13"
-                       Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
-            <Border DockPanel.Dock="Right" CornerRadius="14" Padding="14,6"
-                    Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="11" Height="11" Fill="{Binding StatusBrush}" Margin="0,0,9,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+        <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="16,18,16,12" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="AegisAV" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                    <TextBlock Text="endpoint protection" FontSize="12" Foreground="{StaticResource TextDimBrush}" Margin="0,2,0,14"/>
+                    <Border CornerRadius="14" Padding="12,7" Background="{StaticResource PanelLightBrush}" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ListBox x:Name="Nav" SelectedIndex="0" Margin="0,16,0,0" Background="Transparent" BorderThickness="0"
+                             Foreground="{StaticResource TextBrush}" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="12,9"/>
+                                <Setter Property="Margin" Value="0,2"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}" Margin="{TemplateBinding Margin}">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource PanelLightBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBoxItem>Dashboard</ListBoxItem>
+                        <ListBoxItem>Updates</ListBoxItem>
+                        <ListBoxItem>Quarantine</ListBoxItem>
+                        <ListBoxItem>Detection History</ListBoxItem>
+                        <ListBoxItem>Settings</ListBoxItem>
+                    </ListBox>
                 </StackPanel>
-            </Border>
-        </DockPanel>
+                <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelLightBrush}" CornerRadius="8" Padding="10,7">
+                    <TextBlock Text="{Binding LogText}" Foreground="{StaticResource TextDimBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                </Border>
+            </DockPanel>
+        </Border>
 
-        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}">
-            <TabItem Header="Dashboard" FontSize="14">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="4">
-                        <WrapPanel>
-                            <Border Style="{StaticResource Card}" Width="300">
-                                <StackPanel>
-                                    <TextBlock Text="Protection" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
-                                    <TextBlock Text="{Binding StatusText}" FontSize="22" FontWeight="Bold" Foreground="{Binding StatusBrush}" Margin="0,4,0,8"/>
-                                    <Button Style="{StaticResource ActionButton}" Content="{Binding ShieldLabel}"
-                                            Command="{Binding ToggleShieldCommand}" HorizontalAlignment="Left"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" Width="300">
-                                <StackPanel>
-                                    <TextBlock Text="Signature database" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
-                                    <TextBlock Text="{Binding SignatureCountText}" FontSize="22" FontWeight="Bold" Margin="0,4,0,0"/>
-                                    <TextBlock Text="signatures loaded" FontSize="11" Foreground="{StaticResource TextDimBrush}"/>
-                                    <TextBlock Text="{Binding DbVersions}" FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,2,0,0"/>
-                                    <TextBlock FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,6,0,0">
-                                        <Run Text="Last updated: "/><Run Text="{Binding LastUpdated, Mode=OneWay}"/>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" Width="300">
-                                <StackPanel>
-                                    <TextBlock Text="Quick actions" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
-                                    <Button Style="{StaticResource ActionButton}" Content="Quick Scan" Command="{Binding QuickScanCommand}" Margin="0,8,0,0"/>
-                                    <Button Style="{StaticResource ActionButton}" Content="Full System Scan" Command="{Binding FullScanCommand}"/>
-                                    <Button Style="{StaticResource ActionButton}" Content="Scan File / Folder..." Command="{Binding CustomScanCommand}"/>
-                                </StackPanel>
-                            </Border>
-                        </WrapPanel>
-                        <Border Style="{StaticResource Card}">
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="20">
+
+                <StackPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=0}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="Scan status" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
-                                <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding ScanProgressValue, Mode=OneWay}" Margin="0,8,0,6"
-                                             Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
-                                <TextBlock Text="{Binding ScanText}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding ScanStats}" Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                <TextBlock Text="Protection" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBlock Text="{Binding StatusText}" FontSize="24" FontWeight="Bold" Foreground="{Binding StatusBrush}" Margin="0,6,0,10"/>
+                                <Button Style="{StaticResource ActionButton}" Content="{Binding ShieldLabel}"
+                                        Command="{Binding ToggleShieldCommand}" HorizontalAlignment="Left"/>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Signature database" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBlock Text="{Binding SignatureCountText}" FontSize="24" FontWeight="Bold" Margin="0,6,0,0"/>
+                                <TextBlock FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,2,0,0">
+                                    <Run Text="signatures loaded   "/><Run Text="{Binding DbVersions, Mode=OneWay}"/>
+                                </TextBlock>
+                                <TextBlock FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="0,4,0,0">
+                                    <Run Text="Last updated: "/><Run Text="{Binding LastUpdated, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
-            <TabItem Header="Updates" FontSize="14">
-                <StackPanel Margin="8">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="ClamAV signature database updater" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Downloads main.cvd / daily.cvd / bytecode.cvd from the official ClamAV mirrors and unpacks them."
-                                       Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="Mirror:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox Text="{Binding Mirror, UpdateSourceTrigger=PropertyChanged}" Width="420"
-                                         Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}"
-                                         BorderBrush="{StaticResource PanelLightBrush}" Padding="6,4"/>
-                            </StackPanel>
-                            <Button Style="{StaticResource ActionButton}" Content="Update Database" Command="{Binding UpdateDatabaseCommand}"
-                                    HorizontalAlignment="Left"/>
-                            <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding UpdateProgressValue, Mode=OneWay}" Margin="0,10,0,6"
+                            <TextBlock Text="Scan" FontSize="13" Foreground="{StaticResource TextDimBrush}"/>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Style="{StaticResource ActionButton}" Content="Quick Scan" Command="{Binding QuickScanCommand}"/>
+                                <Button Style="{StaticResource ActionButton}" Content="Full System Scan" Command="{Binding FullScanCommand}"/>
+                                <Button Style="{StaticResource ActionButton}" Content="Scan File / Folder..." Command="{Binding CustomScanCommand}"/>
+                            </WrapPanel>
+                            <ProgressBar Height="12" Minimum="0" Maximum="100" Value="{Binding ScanProgressValue, Mode=OneWay}" Margin="0,14,0,8"
                                          Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
-                            <TextBlock Text="{Binding UpdateText}" Foreground="{StaticResource TextDimBrush}"/>
-                            <TextBlock Margin="0,6,0,0">
+                            <TextBlock Text="{Binding ScanText}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding ScanStats}" Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=1}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="ClamAV signature database updater" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="Downloads main.cvd / daily.cvd / bytecode.cvd from the official ClamAV mirrors and unpacks them."
+                                       Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,5,0,14" TextWrapping="Wrap"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Mirror:" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Column="1" Text="{Binding Mirror, UpdateSourceTrigger=PropertyChanged}"
+                                         Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}"
+                                         BorderBrush="{StaticResource PanelLightBrush}" Padding="8,6"/>
+                            </Grid>
+                            <Button Style="{StaticResource ActionButton}" Content="Update Database" Command="{Binding UpdateDatabaseCommand}"
+                                    HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                            <ProgressBar Height="12" Minimum="0" Maximum="100" Value="{Binding UpdateProgressValue, Mode=OneWay}" Margin="0,14,0,8"
+                                         Foreground="{StaticResource AccentBrush}" Background="{StaticResource PanelLightBrush}"/>
+                            <TextBlock Text="{Binding UpdateText}" Foreground="{StaticResource TextDimBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Margin="0,8,0,0">
                                 <Run Text="Signatures: "/><Run Text="{Binding SignatureCountText, Mode=OneWay}"/>
                                 <Run Text="   |   Last updated: "/><Run Text="{Binding LastUpdated, Mode=OneWay}"/>
                                 <Run Text=" "/><Run Text="{Binding DbVersions, Mode=OneWay}"/>
@@ -97,34 +134,31 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </TabItem>
 
-            <TabItem Header="Quarantine" FontSize="14">
-                <DockPanel Margin="8">
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                <DockPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=2}" LastChildFill="True">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <Button Style="{StaticResource ActionButton}" Content="Refresh" Command="{Binding RefreshQuarantineCommand}"/>
                         <Button Style="{StaticResource ActionButton}" Content="Restore Selected..." Command="{Binding RestoreQuarantineCommand}"/>
                         <Button Style="{StaticResource ActionButton}" Content="Delete Permanently" Command="{Binding DeleteQuarantineCommand}"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <ListView ItemsSource="{Binding QuarantineItems}" SelectedItem="{Binding SelectedQuarantine}"
-                              Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
+                              Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" Height="480">
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Detected (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
-                                <GridViewColumn Header="Threat" Width="170" DisplayMemberBinding="{Binding ThreatName}"/>
+                                <GridViewColumn Header="Threat" Width="160" DisplayMemberBinding="{Binding ThreatName}"/>
                                 <GridViewColumn Header="Original path" Width="330" DisplayMemberBinding="{Binding OriginalPath}"/>
                                 <GridViewColumn Header="Size" Width="90" DisplayMemberBinding="{Binding SizeBytes}"/>
-                                <GridViewColumn Header="SHA-256" Width="220" DisplayMemberBinding="{Binding Sha256}"/>
+                                <GridViewColumn Header="SHA-256" Width="230" DisplayMemberBinding="{Binding Sha256}"/>
                                 <GridViewColumn Header="Restored" Width="70" DisplayMemberBinding="{Binding Restored}"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
                 </DockPanel>
-            </TabItem>
 
-            <TabItem Header="Detection History" FontSize="14">
-                <ListView ItemsSource="{Binding History}" Margin="8"
-                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
+                <ListView Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=3}"
+                          ItemsSource="{Binding History}" Height="520"
+                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1">
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="Time (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
@@ -136,11 +170,72 @@
                         </GridView>
                     </ListView.View>
                 </ListView>
-            </TabItem>
-        </TabControl>
 
-        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="10,6" Margin="0,10,0,0">
-            <TextBlock Text="{Binding LogText}" Foreground="{StaticResource TextDimBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-        </Border>
+                <StackPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=4}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Scan settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Signature mirror URL" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Mirror, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Max file size (MB)" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MaxFileSizeMB, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Throttle (ms per file)" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ThrottleDelayMs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Max parallel scan threads" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding MaxDegreeOfParallelism, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Heuristic risk threshold (1-20)" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding HeuristicRiskThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Scan exclusions (one per line)" VerticalAlignment="Top" Foreground="{StaticResource TextDimBrush}" Margin="0,8,0,0"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding ExclusionsText, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource InputBox}" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0"/>
+
+                                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,12,0,0">
+                                    <CheckBox Content="Auto-quarantine detections" IsChecked="{Binding AutoQuarantine}" VerticalAlignment="Center" Margin="0,0,18,0" Foreground="{StaticResource TextBrush}"/>
+                                    <CheckBox Content="PE heuristics" IsChecked="{Binding EnableHeuristics}" VerticalAlignment="Center" Margin="0,0,18,0" Foreground="{StaticResource TextBrush}"/>
+                                    <CheckBox Content="YARA rules" IsChecked="{Binding EnableYara}" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button Style="{StaticResource ActionButton}" Content="Save Settings" Command="{Binding SaveSettingsCommand}"/>
+                                    <TextBlock Text="{Binding SettingsStatus}" VerticalAlignment="Center" Foreground="{StaticResource GoodBrush}" Margin="10,0,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Integrations &amp; debugging" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <WrapPanel>
+                                <Button Style="{StaticResource ActionButton}" Content="Install Explorer context menu" Command="{Binding InstallContextMenuCommand}"/>
+                                <Button Style="{StaticResource ActionButton}" Content="Remove context menu" Command="{Binding RemoveContextMenuCommand}"/>
+                                <Button Style="{StaticResource ActionButton}" Content="Open debug log" Command="{Binding OpenLogCommand}"/>
+                                <Button Style="{StaticResource ActionButton}" Content="Open data folder" Command="{Binding OpenDataFolderCommand}"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding ContextMenuStatus}" Foreground="{StaticResource TextDimBrush}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Foreground="{StaticResource TextDimBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Text="The debug log records startup, updates, scans and threats with timestamps - send this file when reporting an issue. On Windows 11 the context-menu entry appears under 'Show more options'."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+            </Grid>
+        </ScrollViewer>
     </Grid>
 </Window>

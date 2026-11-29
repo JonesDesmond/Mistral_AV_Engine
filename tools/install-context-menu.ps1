@@ -4,6 +4,10 @@ param(
     [string]$ExePath = "$PSScriptRoot\..\src\AegisAV.App\bin\Release\net11.0-windows\AegisAV.exe"
 )
 
+if (-not (Test-Path $ExePath)) {
+    Write-Error "Exe not found: $ExePath - build first (dotnet build AegisAV.sln -c Release) or pass -ExePath <path-to-AegisAV.exe>"
+    exit 1
+}
 $exe = (Resolve-Path $ExePath).Path
 $keys = @(
     "*\shell\AegisAV",

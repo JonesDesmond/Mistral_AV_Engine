@@ -85,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File tools\install-context-menu.ps1
 # right-click any file/folder/drive in Explorer -> "Scan with AegisAV"
 # remove again with: tools\remove-context-menu.ps1
 ```
-Installs a per-user (HKCU, no admin) context-menu entry that launches `AegisAV.exe --scan <path>`, which opens the dashboard and immediately runs a Custom scan on the selected item.
+Installs a per-user (HKCU, no admin) context-menu entry that launches `AegisAV.exe --scan <path>`, which opens the dashboard and immediately runs a Custom scan on the selected item. On Windows 11 the entry appears under **Show more options** in the right-click menu. You can also install/remove it from the app: **Settings -> Integrations & debugging**. If the menu entry seems missing, check the debug log (Settings -> Open debug log) - it records the exe path and startup args.
 
 ### YARA
 Drop custom rules as `*.yar` files into `%ProgramData%\AegisAV\rules\`. They are compiled at startup and applied to every scanned file. YARA uses the native `libyara.dll` (x64) placed next to the executable or on PATH via P/Invoke; if it is not found, YARA scanning is disabled automatically.
@@ -113,6 +113,9 @@ Add-MpPreference -ExclusionProcess "C:\dev\Mistral_AV_Engine\src\AegisAV.App\bin
 ```
 
 Remove them after testing: `Remove-MpPreference -ExclusionPath ...`
+
+## Settings & debug log
+The **Settings** page (sidebar) controls the mirror URL, scan limits (max file size, throttle, threads), heuristic threshold, exclusions, auto-quarantine and YARA toggles - persisted to `settings.json` in the data folder. **Open debug log** reveals `<dataDir>\debug.log`, a timestamped log of startup, updates, scans, threats and errors; attach it when reporting a problem.
 
 ## Security notes
 

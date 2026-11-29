@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using AegisAV.Shared;
 using ContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
 using NotifyIcon = System.Windows.Forms.NotifyIcon;
 using ToolStripMenuItem = System.Windows.Forms.ToolStripMenuItem;
@@ -28,6 +29,8 @@ public partial class App : System.Windows.Application
         };
 
         base.OnStartup(e);
+
+        DebugLog.Write("App", $"startup args=[{string.Join(' ', e.Args)}] exe={Environment.ProcessPath}");
 
         _tray = new NotifyIcon
         {
