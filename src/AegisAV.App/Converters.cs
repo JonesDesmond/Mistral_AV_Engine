@@ -1,17 +1,42 @@
+using System.Collections;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 
 namespace AegisAV.App;
 
-public sealed class IndexToVisibilityConverter : IValueConverter
+/// <summary>true -> Visible (or the inverse with ConverterParameter="Invert").</summary>
+public sealed class BoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var visible = value is int index && parameter is string p && index.ToString() == p;
-        return visible ? Visibility.Visible : Visibility.Collapsed;
+        bool b = value is true;
+        if (parameter is "Invert") b = !b;
+        return b ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => throw new NotSupportedException();
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Non-empty string / non-zero number / non-empty collection -> Visible ("Invert" flips it).</summary>
+public sealed class HasValueToVisibilityConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        bool has = value switch
+        {
+            null => false,
+            string s => s.Length > 0,
+            int i => i != 0,
+            long l => l != 0,
+            ICollection c => c.Count > 0,
+            _ => true
+        };
+        if (parameter is "Invert") has = !has;
+        return has ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

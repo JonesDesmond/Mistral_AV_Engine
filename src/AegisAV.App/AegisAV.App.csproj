@@ -2,20 +2,36 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>$(AegisTfm)-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <LangVersion>latest</LangVersion>
     <AssemblyName>AegisAV</AssemblyName>
     <RootNamespace>AegisAV.App</RootNamespace>
+    <ApplicationIcon>Assets\aegis.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- DPI awareness is declared in app.manifest for WPF; the WinForms analyzer does not apply -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AegisAV.Engine\AegisAV.Engine.csproj" />
-    <ProjectReference Include="..\AegisAV.Updater\AegisAV.Updater.csproj" />
     <ProjectReference Include="..\AegisAV.Shared\AegisAV.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WinForms is only used for the tray icon; keep its names out of the global namespace -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\aegis.ico" />
+    <Resource Include="Assets\logo.png" />
   </ItemGroup>
 
 </Project>

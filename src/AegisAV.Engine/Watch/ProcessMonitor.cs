@@ -1,115 +1,105 @@
 using System.Diagnostics;
 using System.Management;
-using AegisAV.Engine.Crypto;
-using AegisAV.Engine.Signatures;
+using AegisAV.Shared;
 using AegisAV.Shared.Models;
 
 namespace AegisAV.Engine.Watch;
 
 /// <summary>
-/// Watches process creation via WMI Win32_ProcessStartTrace, hashes each new
-/// process executable and terminates it when it matches a known-bad hash.
-/// Requires an elevated (admin) session.
+/// Watches process creation (WMI Win32_ProcessStartTrace, needs administrator rights),
+/// scans each new program with the same engine as everything else and stops it when it is
+/// a confirmed (high-confidence) threat that isn't a protected/signed system file.
 /// </summary>
 public sealed class ProcessMonitor : IDisposable
 {
-    private static readonly string[] HashAlgorithms = { "SHA256", "SHA1", "MD5" };
-
-    private readonly SignatureDatabase _db;
-    private readonly bool _blockMode;
+    private readonly Func<string, CancellationToken, Task<ThreatInfo?>> _scanFile;
     private ManagementEventWatcher? _watcher;
+    private CancellationTokenSource? _cts;
 
-    public event Action<ThreatInfo>? ThreatDetected;
     public bool IsRunning { get; private set; }
     public string? LastError { get; private set; }
 
-    public ProcessMonitor(SignatureDatabase db, bool blockMode = true)
+    public ProcessMonitor(Func<string, CancellationToken, Task<ThreatInfo?>> scanFile)
     {
-        _db = db;
-        _blockMode = blockMode;
+        _scanFile = scanFile;
     }
 
-    public void Start(int selfProcessId)
+    public void Start()
     {
+        Stop();
         try
         {
-            var query = new WqlEventQuery("SELECT * FROM Win32_ProcessStartTrace");
-            _watcher = new ManagementEventWatcher(query);
-            _watcher.EventArrived += (s, e) => HandleStart(e, selfProcessId);
+            _cts = new CancellationTokenSource();
+            _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT ProcessID FROM Win32_ProcessStartTrace"));
+            _watcher.EventArrived += (_, e) =>
+            {
+                var token = _cts?.Token ?? CancellationToken.None;
+                _ = Task.Run(() => HandleStartAsync(e, token));
+            };
             _watcher.Start();
             IsRunning = true;
             LastError = null;
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
+            LastError = ex is UnauthorizedAccessException or ManagementException
+                ? "Watching new programs needs administrator rights (install the AegisAV service)."
+                : ex.Message;
             IsRunning = false;
+            DebugLog.Write("RealTime", "process monitor unavailable: " + ex.Message);
         }
     }
 
-    private void HandleStart(EventArrivedEventArgs e, int selfProcessId)
+    private async Task HandleStartAsync(EventArrivedEventArgs e, CancellationToken ct)
     {
         try
         {
             var pid = Convert.ToInt32(e.NewEvent["ProcessID"]);
-            if (pid == selfProcessId || pid <= 4) return;
+            if (pid == Environment.ProcessId || pid <= 4) return;
 
-            using var searcher = new ManagementObjectSearcher(
-                $"SELECT ExecutablePath, CommandLine FROM Win32_Process WHERE ProcessId = {pid}");
-            foreach (ManagementObject mo in searcher.Get())
+            string? path;
+            try
             {
-                var path = mo["ExecutablePath"]?.ToString();
-                var cmd = mo["CommandLine"]?.ToString() ?? string.Empty;
-                if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+                using var proc = Process.GetProcessById(pid);
+                path = proc.MainModule?.FileName;
+            }
+            catch
+            {
+                return; // already exited or not accessible
+            }
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
 
-                var hashes = FileHasher.ComputeAsync(path).GetAwaiter().GetResult();
-                foreach (var algo in HashAlgorithms)
+            var threat = await _scanFile(path, ct).ConfigureAwait(false);
+            if (threat is { Confidence: ThreatConfidence.High, IsProtectedFile: false })
+            {
+                try
                 {
-                    var hex = hashes.Lookup(algo);
-                    if (hex != null && _db.MatchHash(algo, hex) is { } name)
-                    {
-                        var threat = new ThreatInfo
-                        {
-                            ThreatName = name,
-                            FilePath = path,
-                            Sha256 = hashes.Sha256,
-                            DetectionKind = "Signature",
-                            Details = $"Malicious process launch: {cmd}",
-                            DetectedAtUtc = DateTime.UtcNow
-                        };
-                        if (_blockMode)
-                        {
-                            try
-                            {
-                                Process.GetProcessById(pid).Kill(entireProcessTree: true);
-                                threat.Details += " [process terminated]";
-                            }
-                            catch
-                            {
-                                threat.Details += " [termination failed]";
-                            }
-                        }
-                        ThreatDetected?.Invoke(threat);
-                        return;
-                    }
+                    using var proc = Process.GetProcessById(pid);
+                    proc.Kill(entireProcessTree: true);
+                    DebugLog.Write("RealTime", $"stopped malicious process {pid} {path} ({threat.ThreatName})");
+                }
+                catch (Exception ex)
+                {
+                    DebugLog.Write("RealTime", $"could not stop process {pid}: {ex.Message}");
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // process may have exited already: ignore
+            DebugLog.Write("RealTime", "process check failed: " + ex.Message);
         }
     }
 
     public void Stop()
     {
+        try { _cts?.Cancel(); } catch { }
         try { _watcher?.Stop(); } catch { }
+        try { _watcher?.Dispose(); } catch { }
+        _watcher = null;
+        _cts?.Dispose();
+        _cts = null;
         IsRunning = false;
     }
 
-    public void Dispose()
-    {
-        Stop();
-        try { _watcher?.Dispose(); } catch { }
-    }
+    public void Dispose() => Stop();
 }

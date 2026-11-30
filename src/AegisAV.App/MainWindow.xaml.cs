@@ -1,48 +1,41 @@
 using System.ComponentModel;
-using System.Windows;
 using AegisAV.App.ViewModels;
-using AegisAV.Shared.Models;
-using WpfApplication = System.Windows.Application;
+using Wpf.Ui.Controls;
 
 namespace AegisAV.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
-    private readonly MainViewModel _viewModel;
-    private bool _forceExit;
+    private bool _allowClose;
 
-    public MainViewModel ViewModel => _viewModel;
-
-    public MainWindow()
+    public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel();
-        DataContext = _viewModel;
-        _viewModel.ThreatDetected += OnThreatDetected;
+        ViewModel = viewModel;
+        DataContext = viewModel;
     }
 
-    private void OnThreatDetected(ThreatInfo threat)
-    {
-        Dispatcher.Invoke(() =>
-            ((App)WpfApplication.Current).NotifyThreat(
-                "AegisAV blocked a threat",
-                $"{threat.ThreatName}\n{threat.FilePath}"));
-    }
+    public MainViewModel ViewModel { get; }
+
+    /// <summary>Raised when the window is hidden to the tray instead of closing.</summary>
+    public event Action? HiddenToTray;
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_forceExit)
+        if (!_allowClose)
         {
+            // keep protecting from the tray; the tray menu has "Exit AegisAV"
             e.Cancel = true;
             Hide();
+            HiddenToTray?.Invoke();
             return;
         }
         base.OnClosing(e);
     }
 
-    public void ForceExit()
+    public void CloseForReal()
     {
-        _forceExit = true;
+        _allowClose = true;
         Close();
     }
 }

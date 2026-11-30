@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options =>
 {
-    options.ServiceName = "AegisAV.Service";
+    options.ServiceName = "AegisAV";
 });
 builder.Services.AddSingleton<ProtectionWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ProtectionWorker>());

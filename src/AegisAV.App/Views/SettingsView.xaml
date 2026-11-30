@@ -1,0 +1,298 @@
+<UserControl x:Class="AegisAV.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:models="clr-namespace:AegisAV.Shared.Models;assembly=AegisAV.Shared"
+             x:Name="Root">
+    <UserControl.Resources>
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style TargetType="ui:CardControl">
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer Style="{StaticResource PageScroller}">
+        <StackPanel MaxWidth="980">
+            <Grid>
+                <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="{Binding SavedText}" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="Changes are saved automatically." Style="{StaticResource PageSubtitle}" />
+
+            <!-- protection -->
+            <TextBlock Text="Protection" Style="{StaticResource SectionHeader}" Margin="0,0,0,10" />
+            <ui:CardControl Icon="{ui:SymbolIcon Shield24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Real-time protection" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Checks new downloads, files on your desktop and programs as they start." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding RealTimeProtection}" AutomationProperties.Name="Real-time protection" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon ShieldQuestion24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="When a threat is found" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Windows, installed-program and signed files always ask first, whatever you choose here." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ComboBox ItemsSource="{Binding ThreatActionOptions}" SelectedIndex="{Binding ThreatActionIndex}" MinWidth="260" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon AppsList24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Detect potentially unwanted apps" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Also flag adware, toolbars and similar programs that aren't strictly malware. May produce more warnings." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding DetectPua}" />
+            </ui:CardControl>
+
+            <!-- updates & schedule -->
+            <TextBlock Text="Updates and schedule" Style="{StaticResource SectionHeader}" />
+            <ui:CardControl Icon="{ui:SymbolIcon ArrowSync24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Update virus definitions automatically" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Checks for new definitions every few hours. Strongly recommended." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding AutoUpdate}" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon CalendarClock24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Weekly Quick scan" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="If your PC is off at that time, the scan runs the next time it's on." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox ItemsSource="{Binding DayOptions}" SelectedIndex="{Binding ScheduledScanDayIndex}" MinWidth="130" Margin="0,0,8,0"
+                              IsEnabled="{Binding ScheduledScanEnabled}" AutomationProperties.Name="Day" />
+                    <ComboBox ItemsSource="{Binding HourOptions}" SelectedIndex="{Binding ScheduledScanHour}" MinWidth="100" Margin="0,0,12,0"
+                              IsEnabled="{Binding ScheduledScanEnabled}" AutomationProperties.Name="Time" />
+                    <ui:ToggleSwitch IsChecked="{Binding ScheduledScanEnabled}" />
+                </StackPanel>
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon ArrowDownload24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Tell me when a new version of AegisAV is available" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="{Binding AppUpdateText}" Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Content="Check now" Command="{Binding CheckAppUpdateCommand}" Margin="0,0,12,0" />
+                    <ui:ToggleSwitch IsChecked="{Binding CheckForAppUpdates}" />
+                </StackPanel>
+            </ui:CardControl>
+
+            <!-- appearance & startup -->
+            <TextBlock Text="Appearance and startup" Style="{StaticResource SectionHeader}" />
+            <ui:CardControl Icon="{ui:SymbolIcon DarkTheme24}">
+                <ui:CardControl.Header>
+                    <TextBlock Text="Theme" Style="{StaticResource RowTitle}" />
+                </ui:CardControl.Header>
+                <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedIndex="{Binding ThemeIndex}" MinWidth="180" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon Power24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Start AegisAV when I sign in" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Shows the shield icon in the taskbar corner so you always know your status." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon FolderSearch24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="&quot;Scan with AegisAV&quot; in File Explorer" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Right-click any file, folder or drive to scan it. On Windows 11 it is under &quot;Show more options&quot;." Style="{StaticResource Caption}" />
+                        <TextBlock Text="{Binding ContextMenuText}" Style="{StaticResource Caption}" Visibility="{Binding ContextMenuText, Converter={StaticResource HasValueToVis}}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Content="Add" Command="{Binding InstallContextMenuCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="Remove" Command="{Binding RemoveContextMenuCommand}" />
+                </StackPanel>
+            </ui:CardControl>
+
+            <!-- exclusions -->
+            <TextBlock Text="Skipped folders and files" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}"
+                               Text="AegisAV won't scan these. Add a folder (everything inside is skipped), a file type such as *.iso, or a word that appears in the path." />
+                    <ItemsControl ItemsSource="{Binding Exclusions}" Margin="0,10,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="Folder24" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Dismiss24}" Appearance="Transparent" ToolTip="Remove"
+                                               AutomationProperties.Name="Remove"
+                                               Command="{Binding DataContext.RemoveExclusionCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Content="Add folder..." Icon="{ui:SymbolIcon FolderAdd24}" Command="{Binding AddFolderExclusionCommand}" Margin="0,0,12,0" />
+                        <ui:TextBox Grid.Column="1" Text="{Binding NewExclusion, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="or type *.iso, a path or a word" />
+                        <ui:Button Grid.Column="2" Content="Add" Command="{Binding AddExclusionCommand}" Margin="8,0,0,0" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- allowed files -->
+            <TextBlock Text="Allowed files" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="Files you marked as safe. AegisAV won't warn about them again." />
+                    <TextBlock Style="{StaticResource Caption}" Text="No allowed files." Margin="0,10,0,0"
+                               Visibility="{Binding HasAllowed, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                    <ItemsControl ItemsSource="{Binding Allowed}" Margin="0,10,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:AllowListEntry}">
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="CheckmarkCircle24" Margin="0,0,10,0" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Value}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                    <ui:Button Grid.Column="2" Content="Remove" Appearance="Transparent"
+                                               Command="{Binding DataContext.RemoveAllowedCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- advanced -->
+            <TextBlock Text="Advanced" Style="{StaticResource SectionHeader}" />
+            <ui:CardExpander Icon="{ui:SymbolIcon WrenchScrewdriver24}" IsExpanded="False">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <TextBlock Text="Advanced options" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="For experienced users. The defaults are fine for almost everyone." Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <Grid Margin="0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Extra heuristic checks for programs" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="AegisAV's own guesswork. Results are shown as low-confidence warnings and never removed automatically." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableHeuristics}" />
+                    </Grid>
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Heuristic sensitivity threshold" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Higher = fewer warnings (1-30, default 10)." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <ui:NumberBox Grid.Column="1" Value="{Binding HeuristicRiskThreshold}" Minimum="1" Maximum="30" SmallChange="1"
+                                      MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" MinWidth="140" IsEnabled="{Binding EnableHeuristics}" />
+                    </Grid>
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Use my YARA rules" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Rules (*.yar) placed in the rules folder are used in addition to ClamAV (needs libyara.dll)." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <ui:Button Content="Open rules folder" Command="{Binding OpenRulesFolderCommand}" Margin="0,0,12,0" />
+                            <ui:ToggleSwitch IsChecked="{Binding EnableYara}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Largest file to scan (MB)" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Bigger files are skipped and listed in the scan summary." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <ui:NumberBox Grid.Column="1" Value="{Binding MaxFileSizeMB}" Minimum="1" Maximum="2000" SmallChange="10"
+                                      MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" MinWidth="140" />
+                    </Grid>
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Files scanned at the same time" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Higher is faster but uses more of your computer." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <ui:NumberBox Grid.Column="1" Value="{Binding MaxDegreeOfParallelism}" Minimum="1" Maximum="16" SmallChange="1"
+                                      MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" MinWidth="140" />
+                    </Grid>
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Pause between files (milliseconds)" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="Slows scans down to keep the PC responsive on older hardware. 0 = no pause." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <ui:NumberBox Grid.Column="1" Value="{Binding ThrottleDelayMs}" Minimum="0" Maximum="1000" SmallChange="10"
+                                      MaxDecimalPlaces="0" SpinButtonPlacementMode="Inline" MinWidth="140" />
+                    </Grid>
+                    <StackPanel Margin="0,8">
+                        <TextBlock Text="Definitions mirror" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="Leave empty to use the official ClamAV servers. Only change this if your organisation runs its own mirror." Style="{StaticResource Caption}" />
+                        <ui:TextBox Text="{Binding Mirror, UpdateSourceTrigger=LostFocus}" PlaceholderText="https://database.clamav.net (default)" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding MirrorError}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding HasMirrorError, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                    <ui:Button Content="Reset advanced options" Command="{Binding ResetAdvancedCommand}" Margin="0,8,0,0" />
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- help & about -->
+            <TextBlock Text="Help and about" Style="{StaticResource SectionHeader}" />
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Source="pack://application:,,,/Assets/logo.png" Width="40" Height="40" Margin="0,0,14,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding VersionText}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Text="A simple, free antivirus for Windows built on the open-source ClamAV engine." Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="Scan engine" Style="{StaticResource RowTitle}" Margin="0,16,0,2" />
+                    <TextBlock Text="{Binding EngineText}" Style="{StaticResource Caption}" />
+                    <TextBlock Text="Background service" Style="{StaticResource RowTitle}" Margin="0,10,0,2" />
+                    <TextBlock Text="{Binding ServiceText}" Style="{StaticResource Caption}" />
+                    <TextBlock Text="Data folder" Style="{StaticResource RowTitle}" Margin="0,10,0,2" />
+                    <TextBlock Text="{Binding DataFolderText}" Style="{StaticResource Caption}" />
+                    <WrapPanel Margin="0,14,0,0">
+                        <ui:Button Content="Open debug log" Icon="{ui:SymbolIcon DocumentText24}" Command="{Binding OpenLogCommand}" Margin="0,0,8,8"
+                                   ToolTip="Attach this file when you report a problem" />
+                        <ui:Button Content="Open data folder" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding OpenDataFolderCommand}" Margin="0,0,8,8" />
+                        <ui:Button Content="Project website" Icon="{ui:SymbolIcon Globe24}" Command="{Binding OpenProjectCommand}" Margin="0,0,8,8" />
+                        <ui:Button Content="About ClamAV" Icon="{ui:SymbolIcon Info24}" Command="{Binding OpenClamAvCommand}" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0"
+                               Text="Virus detection is provided by ClamAV®, an open-source antivirus engine. ClamAV is a registered trademark of Cisco Systems, Inc. AegisAV is not affiliated with or endorsed by Cisco." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,112 +1,110 @@
-using System.IO.Pipes;
-using System.Text;
 using AegisAV.Engine.Audit;
+using AegisAV.Engine.ClamAV;
+using AegisAV.Engine.Maintenance;
 using AegisAV.Engine.Quarantine;
 using AegisAV.Engine.Scanning;
-using AegisAV.Engine.Signatures;
 using AegisAV.Engine.Watch;
 using AegisAV.Engine.Yara;
 using AegisAV.Shared;
 using AegisAV.Shared.Ipc;
 using AegisAV.Shared.Models;
+using AegisAV.Shared.State;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace AegisAV.Service;
 
 /// <summary>
-/// Background service hosting the real-time protector and a named-pipe server
-/// that the WPF dashboard connects to (subscribe to threat events, toggle the
-/// shield, request scans).
+/// The AegisAV Windows service (runs as SYSTEM):
+///  - keeps the ClamAV clamd engine running (restarts it if it dies);
+///  - runs real-time protection for every user profile;
+///  - updates definitions automatically and runs the weekly scheduled scan;
+///  - tells connected apps about threats and its real status over a secured named pipe.
 /// </summary>
 public sealed class ProtectionWorker : BackgroundService
 {
-    private readonly ILogger<ProtectionWorker> _logger;
-    private readonly string _dataDir;
-    private readonly List<NamedPipeServerStream> _clients = new();
-    private readonly object _gate = new();
+    private static readonly TimeSpan SupervisorInterval = TimeSpan.FromSeconds(30);
 
-    private SignatureDatabase? _db;
-    private QuarantineManager? _quarantine;
-    private DetectionLog? _log;
+    private readonly ILogger<ProtectionWorker> _logger;
+    private readonly PipeServer _pipe;
+    private readonly FreshclamRunner _freshclam = new();
+    private readonly SemaphoreSlim _applyGate = new(1, 1);
+
+    private volatile AppSettings _settings = new();
+    private ClamdHost? _host;
+    private ThreatHandler? _handler;
     private RealTimeProtector? _protector;
+    private MaintenanceScheduler? _scheduler;
+    private IYaraEngine? _yara;
+    private string _lastStatusJson = string.Empty;
+    private CancellationToken _stopping;
 
     public ProtectionWorker(ILogger<ProtectionWorker> logger)
     {
         _logger = logger;
-        _dataDir = DataPaths.ResolveDataDir();
+        _pipe = new PipeServer(OnMessageAsync);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Directory.CreateDirectory(_dataDir);
-        var dbDir = Path.Combine(_dataDir, "db");
-        var rulesDir = Path.Combine(_dataDir, "rules");
+        _stopping = stoppingToken;
 
-        _db = new SignatureDatabase();
-        BuiltinSignatures.AddTo(_db);
-        try
-        {
-            _db.LoadDirectory(dbDir);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to load signature database from {DbDir}", dbDir);
-        }
+        // make the shared folder writable for the signed-in user's app before anything else
+        DataFolderAccess.GrantUsersModify(DataPaths.SharedDataDir);
+        DataPaths.Override(DataPaths.SharedDataDir);
+        DebugLog.Write("Service", $"starting, data={DataPaths.DataDir}");
 
-        using var yara = new NativeYaraEngine();
-        if (yara.IsAvailable)
+        _settings = AppSettings.Load(DataPaths.SettingsFile);
+        var quarantine = new QuarantineManager(DataPaths.QuarantineDir, DataPaths.DatabaseFile);
+        var log = new DetectionLog(DataPaths.DatabaseFile);
+        var allow = new AllowList(DataPaths.DatabaseFile);
+        _handler = new ThreatHandler(quarantine, log, allow);
+        _handler.ThreatFound += t =>
         {
-            yara.LoadRulesFromDirectory(rulesDir);
-            _logger.LogInformation("YARA engine loaded {Count} rule(s)", yara.RuleCount);
-        }
-        else
-        {
-            _logger.LogWarning("YARA native engine unavailable; YARA scanning disabled");
-        }
-
-        _quarantine = new QuarantineManager(Path.Combine(_dataDir, "Quarantine"), Path.Combine(_dataDir, "aegis.db"));
-        _log = new DetectionLog(Path.Combine(_dataDir, "aegis.db"));
-
-        _protector = new RealTimeProtector(_db, _quarantine, _log, yara);
-        _protector.ThreatDetected += t =>
-        {
-            _logger.LogWarning("Threat detected: {Name} at {Path}", t.ThreatName, t.FilePath);
-            Broadcast(new PipeMessage { Type = "threat", Threat = t });
+            _logger.LogWarning("Threat detected: {Name} at {Path} ({Status})", t.ThreatName, t.FilePath, t.Status);
+            _ = _pipe.BroadcastAsync(new PipeMessage { Type = "threat", Threat = t }, CancellationToken.None);
         };
-        // Real-time protection stays OFF until a GUI client explicitly enables it
-        // (setShield=true); scans run only when the user requests them.
-        _logger.LogInformation(
-            "Service ready. Signatures loaded: {Count}. Real-time protection is OFF until enabled from the GUI.",
-            _db.SignatureCount);
 
-        await RunPipeServerAsync(stoppingToken).ConfigureAwait(false);
+        var yara = new NativeYaraEngine();
+        if (yara.IsAvailable) yara.LoadRulesFromDirectory(DataPaths.RulesDir);
+        _yara = yara;
+
+        _host = new ClamdHost(() => _settings);
+        _protector = new RealTimeProtector(CreateScanner, () => RealTimeOptions(), () => ScanPolicy.FromSettings(_settings, _host.Install?.Directory));
+        _scheduler = new MaintenanceScheduler(() => _settings, UpdateAsync, ScheduledScanAsync);
+        _scheduler.Start();
+
+        var supervisor = SuperviseAsync(stoppingToken);
+        await _pipe.RunAsync(stoppingToken).ConfigureAwait(false);
+        try { await supervisor.ConfigureAwait(false); } catch (OperationCanceledException) { }
     }
 
-    public override Task StopAsync(CancellationToken cancellationToken)
+    private Scanner CreateScanner() =>
+        new(() => _host!.Client, _handler!, ScanPolicy.FromSettings(_settings, _host!.Install?.Directory), _yara);
+
+    /// <summary>Real-time detections follow the user's auto-quarantine choice (protected files still wait).</summary>
+    private ScannerOptions RealTimeOptions()
     {
-        _protector?.Dispose();
-        lock (_gate)
-        {
-            foreach (var client in _clients)
-            {
-                try { client.Dispose(); } catch { }
-            }
-            _clients.Clear();
-        }
-        return base.StopAsync(cancellationToken);
+        var o = ScannerOptions.FromSettings(_settings);
+        o.EnableHeuristics = false; // heuristics only in on-demand scans
+        return o;
     }
 
-    private async Task RunPipeServerAsync(CancellationToken ct)
+    /// <summary>Keeps clamd alive and the shield in the state the user chose.</summary>
+    private async Task SuperviseAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
-            NamedPipeServerStream server;
             try
             {
-                server = new NamedPipeServerStream(PipeChannel.PipeName, PipeDirection.InOut,
-                    NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                var state = await _host!.EnsureRunningAsync(ct).ConfigureAwait(false);
+                if (state == EngineState.NoDefinitions)
+                {
+                    await UpdateAsync(ct).ConfigureAwait(false);
+                    state = await _host.EnsureRunningAsync(ct).ConfigureAwait(false);
+                }
+                await ApplyShieldAsync().ConfigureAwait(false);
+                await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -114,114 +112,147 @@ public sealed class ProtectionWorker : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Pipe accept failed; retrying");
-                await Task.Delay(1000, ct).ConfigureAwait(false);
-                continue;
+                _logger.LogError(ex, "Supervisor error");
+                DebugLog.Error("Service", "supervisor", ex);
             }
-
-            lock (_gate) _clients.Add(server);
-            _ = HandleClientAsync(server, ct);
+            try { await Task.Delay(SupervisorInterval, ct).ConfigureAwait(false); } catch { break; }
         }
     }
 
-    private async Task HandleClientAsync(NamedPipeServerStream server, CancellationToken ct)
+    private async Task ApplyShieldAsync()
     {
+        await _applyGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
-            var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-
-            PipeMessage? msg;
-            while ((msg = await PipeChannel.ReadAsync(reader, ct).ConfigureAwait(false)) != null)
+            bool want = _settings.RealTimeProtection && _host!.State == EngineState.Ready;
+            if (want && !_protector!.Enabled)
             {
-                switch (msg.Type)
-                {
-                    case "ping":
-                        await PipeChannel.WriteAsync(writer, new PipeMessage { Type = "pong" }, ct).ConfigureAwait(false);
-                        break;
-                    case "subscribe":
-                        await PipeChannel.WriteAsync(writer, new PipeMessage
-                        {
-                            Type = "status",
-                            Text = $"shield=off;signatures={_db?.SignatureCount ?? 0}"
-                        }, ct).ConfigureAwait(false);
-                        break;
-                    case "setShield":
-                        if (_protector != null)
-                        {
-                            if (msg.Enabled) _protector.Start(); else _protector.Stop();
-                        }
-                        await PipeChannel.WriteAsync(writer, new PipeMessage
-                        {
-                            Type = "status",
-                            Text = $"shield={(msg.Enabled ? "on" : "off")}"
-                        }, ct).ConfigureAwait(false);
-                        break;
-                    case "scan":
-                        _ = RunScanAsync(msg.Mode ?? "quick", writer, ct);
-                        break;
-                }
+                _protector.Start(includeProcessMonitor: true);
+                DebugLog.Write("Service", "real-time protection started");
             }
-        }
-        catch (Exception)
-        {
-            // client disconnected
+            else if (!want && _protector!.Enabled)
+            {
+                _protector.Stop();
+                DebugLog.Write("Service", "real-time protection stopped");
+            }
+            else if (want && !_protector!.FileGuardActive)
+            {
+                // something broke: restart it rather than pretend
+                _protector.Stop();
+                _protector.Start(includeProcessMonitor: true);
+            }
         }
         finally
         {
-            lock (_gate) _clients.Remove(server);
-            try { server.Dispose(); } catch { }
+            _applyGate.Release();
         }
     }
 
-    private async Task RunScanAsync(string mode, StreamWriter reply, CancellationToken ct)
+    private ServiceStatus BuildStatus()
     {
-        if (_db == null || _quarantine == null || _log == null) return;
-        try
+        var status = new ServiceStatus
         {
-            var scanner = new Scanner(_db, null, _quarantine, _log);
-            var request = new ScanRequest
-            {
-                Mode = Enum.TryParse<ScanMode>(mode, true, out var m) ? m : ScanMode.Quick
-            };
-            scanner.Progress += p =>
-            {
-                try { PipeChannel.WriteAsync(reply, new PipeMessage { Type = "scanProgress", Progress = p }, CancellationToken.None).Wait(); }
-                catch { }
-            };
-            var summary = await scanner.ScanAsync(request, null, ct).ConfigureAwait(false);
-            await PipeChannel.WriteAsync(reply, new PipeMessage
-            {
-                Type = "scanDone",
-                Text = $"mode={summary.Mode};files={summary.FilesScanned};threats={summary.Threats.Count};skipped={summary.FilesSkipped}"
-            }, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
+            EngineState = _host?.State ?? EngineState.Unknown,
+            EngineMessage = _host?.Message ?? string.Empty
+        };
+        _protector?.FillStatus(status);
+        status.ShieldEnabled = _settings.RealTimeProtection;
+        if (status.ShieldEnabled && !status.ShieldActive && status.ShieldProblem == null)
+            status.ShieldProblem = status.EngineState == EngineState.Ready ? "Real-time protection is starting." : "Waiting for the scan engine.";
+        return status;
+    }
+
+    private async Task BroadcastStatusIfChangedAsync()
+    {
+        var status = BuildStatus();
+        var json = System.Text.Json.JsonSerializer.Serialize(status);
+        if (json == _lastStatusJson) return;
+        _lastStatusJson = json;
+        await _pipe.BroadcastAsync(new PipeMessage { Type = "status", Status = status }, _stopping).ConfigureAwait(false);
+    }
+
+    private async Task OnMessageAsync(PipeClient client, PipeMessage msg, CancellationToken ct)
+    {
+        switch (msg.Type)
         {
-            try
-            {
-                await PipeChannel.WriteAsync(reply, new PipeMessage { Type = "scanDone", Text = "error: " + ex.Message }, ct).ConfigureAwait(false);
-            }
-            catch { }
+            case "ping":
+                await client.SendAsync(new PipeMessage { Type = "pong" }, ct).ConfigureAwait(false);
+                break;
+
+            case "subscribe":
+                await client.SendAsync(new PipeMessage { Type = "status", Status = BuildStatus() }, ct).ConfigureAwait(false);
+                break;
+
+            case "setShield":
+                _settings.RealTimeProtection = msg.Enabled;
+                try { _settings.Save(DataPaths.SettingsFile); } catch (Exception ex) { DebugLog.Write("Service", "settings save failed: " + ex.Message); }
+                await ApplyShieldAsync().ConfigureAwait(false);
+                _lastStatusJson = string.Empty;
+                await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
+                break;
+
+            case "reloadSettings":
+                _settings = AppSettings.Load(DataPaths.SettingsFile);
+                if (ClamConfig.WriteAll(_settings))
+                    await _host!.RestartIfOwnedAsync(ct).ConfigureAwait(false);
+                await ApplyShieldAsync().ConfigureAwait(false);
+                _lastStatusJson = string.Empty;
+                await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
+                break;
+
+            case "reloadEngine":
+                if (_host!.State == EngineState.Ready) await _host.ReloadAsync(ct).ConfigureAwait(false);
+                else await _host.EnsureRunningAsync(ct).ConfigureAwait(false);
+                await ApplyShieldAsync().ConfigureAwait(false);
+                await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
+                break;
         }
     }
 
-    private void Broadcast(PipeMessage message)
+    private async Task UpdateAsync(CancellationToken ct)
     {
-        var line = PipeChannel.Serialize(message) + "\n";
-        List<NamedPipeServerStream> snapshot;
-        lock (_gate) snapshot = _clients.ToList();
-        foreach (var client in snapshot)
+        var result = await _freshclam.RunAsync(_settings, null, ct).ConfigureAwait(false);
+        _logger.LogInformation("Definitions update: {Message}", result.Message);
+        if (result.Success)
         {
-            try
-            {
-                using var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-                writer.Write(line);
-            }
-            catch
-            {
-                // drop broken client
-            }
+            if (_host!.State == EngineState.Ready) await _host.ReloadAsync(ct).ConfigureAwait(false);
+            else await _host.EnsureRunningAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    private async Task ScheduledScanAsync(CancellationToken ct)
+    {
+        if (_host!.State != EngineState.Ready) return;
+        var request = new ScanRequest
+        {
+            Mode = ScanMode.Quick,
+            Source = "Scheduled scan",
+            Options = ScannerOptions.FromSettings(_settings)
+        };
+        request.Options.MaxDegreeOfParallelism = 1; // stay in the background
+        var summary = await CreateScanner().ScanAsync(request, null, null, ct).ConfigureAwait(false);
+        StateStore.Update(s =>
+        {
+            s.LastScanUtc = summary.FinishedUtc;
+            s.LastScanMode = summary.Mode;
+            s.LastScanFiles = summary.FilesScanned;
+            s.LastScanThreats = summary.Threats.Count;
+            s.LastScanCancelled = summary.Cancelled;
+        });
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        DebugLog.Write("Service", "stopping");
+        _scheduler?.Stop();
+        _protector?.Dispose();
+        await _pipe.CloseAllAsync().ConfigureAwait(false);
+        await base.StopAsync(cancellationToken).ConfigureAwait(false);
+        if (_host != null)
+        {
+            await _host.StopAsync().ConfigureAwait(false);
+            _host.Dispose();
+        }
+        _yara?.Dispose();
     }
 }

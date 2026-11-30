@@ -1,112 +1,195 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
+using AegisAV.App.Services;
+using AegisAV.App.ViewModels;
 using AegisAV.Shared;
-using ContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
-using NotifyIcon = System.Windows.Forms.NotifyIcon;
-using ToolStripMenuItem = System.Windows.Forms.ToolStripMenuItem;
-using ToolTipIcon = System.Windows.Forms.ToolTipIcon;
+using AegisAV.Shared.Models;
 
 namespace AegisAV.App;
 
-public partial class App : System.Windows.Application
+public partial class App : Application
 {
-    private NotifyIcon? _tray;
+    private SingleInstance? _single;
+    private AppHost? _host;
+    private TrayIcon? _tray;
+    private MainWindow? _window;
+    private MainViewModel? _vm;
+    private bool _crashDialogOpen;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        DispatcherUnhandledException += (s, args) =>
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            DebugLog.Write("Crash", "unhandled: " + args.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
         {
-            try
-            {
-                File.AppendAllText(
-                    Path.Combine(Path.GetTempPath(), "AegisAV-crash.log"),
-                    $"[{DateTime.Now:o}] {args.Exception}\n\n");
-            }
-            catch { }
-            System.Windows.MessageBox.Show(args.Exception.ToString(),
-                "AegisAV error", MessageBoxButton.OK, MessageBoxImage.Error);
-            args.Handled = true;
+            DebugLog.Write("Crash", "unobserved task: " + args.Exception);
+            args.SetObserved();
         };
 
         base.OnStartup(e);
-
         DebugLog.Write("App", $"startup args=[{string.Join(' ', e.Args)}] exe={Environment.ProcessPath}");
 
-        _tray = new NotifyIcon
+        // called by the uninstaller for each user: remove per-user integration and quit
+        if (e.Args.Any(a => a.Equals("--cleanup", StringComparison.OrdinalIgnoreCase)))
         {
-            Text = "AegisAV Endpoint Protection",
-            Visible = true,
-            Icon = System.Drawing.SystemIcons.Shield
-        };
-
-        var menu = new ContextMenuStrip();
-        var openItem = new ToolStripMenuItem("Open Dashboard");
-        openItem.Click += (_, _) => ShowMainWindow();
-        var toggleItem = new ToolStripMenuItem("Toggle Real-Time Shield");
-        toggleItem.Click += (_, _) => ToggleShield();
-        var exitItem = new ToolStripMenuItem("Exit");
-        exitItem.Click += (_, _) => ExitApp();
-        menu.Items.Add(openItem);
-        menu.Items.Add(toggleItem);
-        menu.Items.Add(exitItem);
-        _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick += (_, _) => ShowMainWindow();
-
-        var scanPath = ParseScanArg(e.Args);
-        if (scanPath != null && MainWindow is MainWindow window)
-            _ = window.ViewModel.ScanPathsAsync(new[] { scanPath });
-    }
-
-    private static string? ParseScanArg(string[] args)
-    {
-        for (int i = 0; i < args.Length - 1; i++)
-        {
-            if (args[i].Equals("--scan", StringComparison.OrdinalIgnoreCase))
-                return args[i + 1];
+            StartupRegistration.Apply(false, Shell.ExePath);
+            ShellIntegration.Uninstall();
+            Shutdown();
+            return;
         }
-        return null;
-    }
 
-    public void ShowMainWindow()
-    {
-        if (MainWindow == null) return;
-        MainWindow.Show();
-        MainWindow.WindowState = WindowState.Normal;
-        MainWindow.Activate();
-    }
+        // one window per user: forward "Scan with AegisAV" requests to the running copy
+        _single = new SingleInstance();
+        if (!_single.IsFirst)
+        {
+            if (SingleInstance.Forward(e.Args))
+            {
+                Shutdown();
+                return;
+            }
+            DebugLog.Write("App", "another instance holds the lock but did not answer; continuing");
+        }
+        _single.ArgumentsReceived += args => Dispatcher.BeginInvoke(() => HandleArguments(args, fromOtherInstance: true));
+        _single.Listen();
 
-    public void NotifyThreat(string title, string message)
-    {
         try
         {
-            _tray?.ShowBalloonTip(5000, title, message, ToolTipIcon.Warning);
+            _host = new AppHost();
         }
-        catch
+        catch (Exception ex)
         {
-            // tray notifications are best-effort
+            DebugLog.Error("App", "startup failed", ex);
+            MessageBox.Show("AegisAV could not start: " + FriendlyErrors.Describe(ex) +
+                            "\n\nDetails were saved to " + DebugLog.LogPath, "AegisAV", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
+        _vm = new MainViewModel(_host);
+        _window = new MainWindow(_vm);
+        MainWindow = _window;
+        ThemeService.Apply(_host.Settings.Theme);
+
+        _tray = new TrayIcon();
+        _tray.OpenRequested += () => Dispatcher.BeginInvoke(ShowWindow);
+        _tray.QuickScanRequested += () => Dispatcher.BeginInvoke(async () =>
+        {
+            ShowWindow();
+            await _vm.Scan.StartAsync(ScanMode.Quick);
+        });
+        _tray.UpdateRequested += () => Dispatcher.BeginInvoke(async () => await _vm.Home.UpdateNowAsync());
+        _tray.ShieldToggled += on => Dispatcher.BeginInvoke(async () => await _host.SetShieldAsync(on));
+        _tray.ExitRequested += () => Dispatcher.BeginInvoke(ExitApp);
+        _vm.NotificationRequested += (title, msg, warn) => Dispatcher.BeginInvoke(() =>
+        {
+            // don't pop notifications over the window the user is looking at
+            if (_window is { IsVisible: true, IsActive: true } && !warn) return;
+            _tray?.Notify(title, msg, warn);
+        });
+        _vm.StatusRefreshed += () => _tray?.Update(_vm.TrayText, _host.ShieldEnabled);
+        _tray.Update(_vm.TrayText, _host.ShieldEnabled);
+        _window.HiddenToTray += OnHiddenToTray;
+
+        StartupRegistration.Apply(_host.Settings.StartWithWindows, Shell.ExePath);
+
+        bool minimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        if (!minimized) ShowWindow();
+
+        _host.Start();
+        HandleArguments(e.Args, fromOtherInstance: false);
+        _ = CheckForAppUpdateAsync();
+    }
+
+    private void HandleArguments(string[] args, bool fromOtherInstance)
+    {
+        if (_vm == null) return;
+        var paths = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals("--scan", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var p = args[++i].Trim().Trim('"');
+                if (File.Exists(p) || Directory.Exists(p)) paths.Add(p);
+            }
+        }
+
+        if (paths.Count > 0)
+        {
+            ShowWindow();
+            _ = _vm.Scan.StartAsync(ScanMode.Custom, paths);
+        }
+        else if (fromOtherInstance && !args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase)))
+        {
+            ShowWindow();
         }
     }
 
-    private void ToggleShield()
+    private void ShowWindow()
     {
-        if (MainWindow is MainWindow window)
-            window.ViewModel.ToggleShieldCommand.Execute(null);
+        if (_window == null) return;
+        if (!_window.IsVisible) _window.Show();
+        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+        _window.Activate();
+        _window.Topmost = true;  // bring to front even when another app has focus
+        _window.Topmost = false;
+        _window.Focus();
+    }
+
+    private void OnHiddenToTray()
+    {
+        if (_host == null || _host.Settings.HasShownTrayHint) return;
+        _host.Settings.HasShownTrayHint = true;
+        _ = _host.SaveSettingsAsync();
+        _tray?.Notify("AegisAV is still running",
+            "Protection continues in the background. Click the shield icon near the clock to open AegisAV, or right-click it to exit.", false);
+    }
+
+    private async Task CheckForAppUpdateAsync()
+    {
+        if (_host == null || _vm == null) return;
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        var release = await AppUpdateChecker.CheckAsync(_host.Settings, force: false, CancellationToken.None);
+        if (release != null)
+        {
+            _vm.Home.AppRelease = release;
+            _tray?.Notify("AegisAV update available", $"Version {release.Version} is ready to download.", false);
+        }
     }
 
     private void ExitApp()
     {
-        if (MainWindow is MainWindow window)
-            window.ForceExit();
+        _window?.CloseForReal();
         Shutdown();
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs args)
+    {
+        DebugLog.Error("Crash", "UI exception", args.Exception);
+        args.Handled = true;
+        if (_crashDialogOpen) return;
+        _crashDialogOpen = true;
+        try
+        {
+            MessageBox.Show(
+                "Something went wrong, but AegisAV is still running and protecting you.\n\n" +
+                FriendlyErrors.Describe(args.Exception) +
+                "\n\nIf this keeps happening, please send the debug log (Settings → Open debug log).",
+                "AegisAV", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _crashDialogOpen = false;
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_tray != null)
-        {
-            _tray.Visible = false;
-            _tray.Dispose();
-        }
+        DebugLog.Write("App", "exit");
+        _tray?.Dispose();
+        _host?.Dispose();
+        _single?.Dispose();
         base.OnExit(e);
     }
 }

@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Shared build settings.
+    AegisTfm / AegisExtVersion can be overridden on the command line, e.g. to compile-check
+    with an older SDK:  dotnet build -p:AegisTfm=net10.0 -p:AegisExtVersion=10.0.0
+  -->
+  <PropertyGroup>
+    <AegisTfm Condition="'$(AegisTfm)' == ''">net11.0</AegisTfm>
+    <AegisExtVersion Condition="'$(AegisExtVersion)' == ''">11.0.0</AegisExtVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Version>2.0.0</Version>
+    <Company>AegisAV</Company>
+    <Product>AegisAV</Product>
+    <Copyright>AegisAV contributors. ClamAV is a registered trademark of Cisco Systems, Inc.</Copyright>
+  </PropertyGroup>
+</Project>

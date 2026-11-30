@@ -1,507 +1,313 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
-using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Input;
+using System.Windows.Threading;
 using AegisAV.App.Services;
-using AegisAV.Shared;
-using Brush = System.Windows.Media.Brush;
-using Color = System.Windows.Media.Color;
-using SolidColorBrush = System.Windows.Media.SolidColorBrush;
-using WpfApplication = System.Windows.Application;
-using AegisAV.Engine.Scanning;
 using AegisAV.Shared.Models;
-using AegisAV.Updater;
+using AegisAV.Shared.State;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Wpf.Ui.Controls;
 
 namespace AegisAV.App.ViewModels;
 
-public sealed class RelayCommand : ICommand
+public enum StatusLevel
 {
-    private readonly Action<object?> _execute;
-    private readonly Predicate<object?>? _canExecute;
-
-    public RelayCommand(Action<object?> execute, Predicate<object?>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
-    public void Execute(object? parameter) => _execute(parameter);
-    public event EventHandler? CanExecuteChanged;
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    Good,
+    Busy,
+    Warning,
+    Danger
 }
 
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed class NavItem : ObservableObject
 {
-    private static readonly Brush GoodBrush = new SolidColorBrush(Color.FromRgb(0x3F, 0xD6, 0x8F));
-    private static readonly Brush BadBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x6C));
-    private static readonly Brush AccentBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0xC2, 0xFF));
+    private int _badge;
 
-    private readonly AppController _controller;
-    private bool _busy;
-
-    public ObservableCollection<ThreatInfo> History { get; } = new();
-    public ObservableCollection<QuarantineRecord> QuarantineItems { get; } = new();
-
-    public ICommand UpdateDatabaseCommand { get; }
-    public ICommand QuickScanCommand { get; }
-    public ICommand FullScanCommand { get; }
-    public ICommand CustomScanCommand { get; }
-    public ICommand ToggleShieldCommand { get; }
-    public ICommand RefreshQuarantineCommand { get; }
-    public ICommand RestoreQuarantineCommand { get; }
-    public ICommand DeleteQuarantineCommand { get; }
-    public ICommand SaveSettingsCommand { get; }
-    public ICommand OpenLogCommand { get; }
-    public ICommand OpenDataFolderCommand { get; }
-    public ICommand InstallContextMenuCommand { get; }
-    public ICommand RemoveContextMenuCommand { get; }
-    public ICommand OpenPathInExplorerCommand { get; }
-    public ICommand CopyPathCommand { get; }
-
-    public event Action<ThreatInfo>? ThreatDetected;
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private string _statusText = "At Risk";
-    public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
-
-    private Brush _statusBrush = BadBrush;
-    public Brush StatusBrush { get => _statusBrush; private set => SetField(ref _statusBrush, value); }
-
-    private bool _shieldEnabled;
-    public bool ShieldEnabled { get => _shieldEnabled; private set { if (SetField(ref _shieldEnabled, value)) UpdateStatus(); } }
-
-    private string _shieldLabel = "Real-Time Shield: OFF";
-    public string ShieldLabel { get => _shieldLabel; private set => SetField(ref _shieldLabel, value); }
-
-    private double _updateProgress;
-    public double UpdateProgressValue { get => _updateProgress; private set => SetField(ref _updateProgress, value); }
-
-    private string _updateText = "Idle";
-    public string UpdateText { get => _updateText; private set => SetField(ref _updateText, value); }
-
-    private string _lastUpdated = "Never";
-    public string LastUpdated { get => _lastUpdated; private set => SetField(ref _lastUpdated, value); }
-
-    private string _signatureCount = "0";
-    public string SignatureCountText { get => _signatureCount; private set => SetField(ref _signatureCount, value); }
-
-    private string _dbVersions = "";
-    public string DbVersions { get => _dbVersions; private set => SetField(ref _dbVersions, value); }
-
-    private string _mirror = CvdUpdater.DefaultMirror;
-    public string Mirror { get => _mirror; set => SetField(ref _mirror, value); }
-
-    private double _scanProgress;
-    public double ScanProgressValue { get => _scanProgress; private set => SetField(ref _scanProgress, value); }
-
-    private string _scanText = "No scan running";
-    public string ScanText { get => _scanText; private set => SetField(ref _scanText, value); }
-
-    private string _scanStats = "";
-    public string ScanStats { get => _scanStats; private set => SetField(ref _scanStats, value); }
-
-    private string _logText = "";
-    public string LogText { get => _logText; private set => SetField(ref _logText, value); }
-
-    private int _maxFileSizeMB;
-    public int MaxFileSizeMB { get => _maxFileSizeMB; set => SetField(ref _maxFileSizeMB, value); }
-
-    private int _throttleDelayMs;
-    public int ThrottleDelayMs { get => _throttleDelayMs; set => SetField(ref _throttleDelayMs, value); }
-
-    private int _maxDegreeOfParallelism;
-    public int MaxDegreeOfParallelism { get => _maxDegreeOfParallelism; set => SetField(ref _maxDegreeOfParallelism, value); }
-
-    private int _heuristicRiskThreshold;
-    public int HeuristicRiskThreshold { get => _heuristicRiskThreshold; set => SetField(ref _heuristicRiskThreshold, value); }
-
-    private bool _autoQuarantine;
-    public bool AutoQuarantine { get => _autoQuarantine; set => SetField(ref _autoQuarantine, value); }
-
-    private bool _enableHeuristics = true;
-    public bool EnableHeuristics { get => _enableHeuristics; set => SetField(ref _enableHeuristics, value); }
-
-    private bool _enableYara = true;
-    public bool EnableYara { get => _enableYara; set => SetField(ref _enableYara, value); }
-
-    private string _exclusionsText = "";
-    public string ExclusionsText { get => _exclusionsText; set => SetField(ref _exclusionsText, value); }
-
-    private string _settingsStatus = "";
-    public string SettingsStatus { get => _settingsStatus; private set => SetField(ref _settingsStatus, value); }
-
-    private string _contextMenuStatus = "";
-    public string ContextMenuStatus { get => _contextMenuStatus; private set => SetField(ref _contextMenuStatus, value); }
-
-    private QuarantineRecord? _selectedQuarantine;
-    public QuarantineRecord? SelectedQuarantine
+    public NavItem(string title, SymbolRegular symbol, object page)
     {
-        get => _selectedQuarantine;
+        Title = title;
+        Symbol = symbol;
+        Page = page;
+    }
+
+    public string Title { get; }
+    public SymbolRegular Symbol { get; }
+    public object Page { get; }
+
+    public int Badge
+    {
+        get => _badge;
         set
         {
-            SetField(ref _selectedQuarantine, value);
-            (RestoreQuarantineCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (DeleteQuarantineCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            if (SetProperty(ref _badge, value)) OnPropertyChanged(nameof(HasBadge));
         }
     }
 
-    public MainViewModel() : this(new AppController()) { }
+    public bool HasBadge => Badge > 0;
+}
 
-    public MainViewModel(AppController controller)
+/// <summary>
+/// Shell of the window: navigation, the overall protection status ("You're protected" /
+/// what needs fixing) and the shared list of detections waiting for a decision.
+/// </summary>
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly Dictionary<string, ThreatItemViewModel> _items = new();
+    private readonly DispatcherTimer _refreshTimer;
+    private NavItem _selectedNav;
+    private StatusLevel _level = StatusLevel.Busy;
+    private string _statusTitle = "Starting AegisAV...";
+    private string _statusDetail = string.Empty;
+    private string _fixText = string.Empty;
+    private Func<Task>? _fixAction;
+
+    public AppHost Host { get; }
+    public HomeViewModel Home { get; }
+    public ScanViewModel Scan { get; }
+    public QuarantineViewModel Quarantine { get; }
+    public HistoryViewModel History { get; }
+    public SettingsViewModel Settings { get; }
+
+    public ObservableCollection<NavItem> NavItems { get; }
+    public NavItem HomeNav { get; }
+    public NavItem ScanNav { get; }
+    public NavItem QuarantineNav { get; }
+    public NavItem HistoryNav { get; }
+    public NavItem SettingsNav { get; }
+
+    /// <summary>Detections that still need the user's decision (home page list).</summary>
+    public ObservableCollection<ThreatItemViewModel> Attention { get; } = new();
+
+    public IAsyncRelayCommand FixCommand { get; }
+
+    /// <summary>Shown as a Windows notification by the app (title, message, isWarning).</summary>
+    public event Action<string, string, bool>? NotificationRequested;
+
+    public MainViewModel(AppHost host)
     {
-        _controller = controller;
-        _controller.ThreatDetected += OnThreat;
+        Host = host;
+        Home = new HomeViewModel(this);
+        Scan = new ScanViewModel(this);
+        Quarantine = new QuarantineViewModel(this);
+        History = new HistoryViewModel(this);
+        Settings = new SettingsViewModel(this);
 
-        UpdateDatabaseCommand = new RelayCommand(async _ => await UpdateDatabaseAsync(), _ => !_busy);
-        QuickScanCommand = new RelayCommand(async _ => await RunScanAsync(ScanMode.Quick), _ => !_busy);
-        FullScanCommand = new RelayCommand(async _ => await RunScanAsync(ScanMode.Full), _ => !_busy);
-        CustomScanCommand = new RelayCommand(async _ => await RunCustomScanAsync(), _ => !_busy);
-        ToggleShieldCommand = new RelayCommand(async _ => await ToggleShieldAsync());
-        RefreshQuarantineCommand = new RelayCommand(_ => RefreshQuarantine());
-        RestoreQuarantineCommand = new RelayCommand(async _ => await RestoreSelectedAsync(), _ => !_busy && SelectedQuarantine != null);
-        DeleteQuarantineCommand = new RelayCommand(async _ => await DeleteSelectedAsync(), _ => !_busy && SelectedQuarantine != null);
-        SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
-        OpenLogCommand = new RelayCommand(_ => OpenExplorerSelect(DebugLog.LogPath));
-        OpenDataFolderCommand = new RelayCommand(_ => OpenExplorerSelect(_controller.DataDir));
-        InstallContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Install(ResolveExePath()) + " If it does not appear immediately, restart Explorer (Task Manager -> Windows Explorer -> Restart).");
-        RemoveContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Uninstall());
-        OpenPathInExplorerCommand = new RelayCommand(p => OpenThreatPathInExplorer(p));
-        CopyPathCommand = new RelayCommand(p =>
+        HomeNav = new NavItem("Home", SymbolRegular.Home24, Home);
+        ScanNav = new NavItem("Scan", SymbolRegular.ShieldTask24, Scan);
+        QuarantineNav = new NavItem("Quarantine", SymbolRegular.BoxMultiple24, Quarantine);
+        HistoryNav = new NavItem("History", SymbolRegular.History24, History);
+        SettingsNav = new NavItem("Settings", SymbolRegular.Settings24, Settings);
+        NavItems = new ObservableCollection<NavItem> { HomeNav, ScanNav, QuarantineNav, HistoryNav, SettingsNav };
+        _selectedNav = HomeNav;
+
+        FixCommand = new AsyncRelayCommand(async () => { if (_fixAction != null) await _fixAction(); });
+
+        foreach (var t in host.Log.NeedingAttention())
+            AddAttention(GetItem(t));
+
+        host.StatusChanged += () => Friendly.OnUi(RefreshStatus);
+        host.ThreatDetected += t => Friendly.OnUi(() => OnThreatDetected(t));
+        host.ThreatUpdated += t => Friendly.OnUi(() =>
         {
-            var path = ExtractPath(p);
-            if (path != null)
+            if (_items.TryGetValue(t.Id, out var vm)) vm.RefreshAll();
+            if (!t.NeedsAttention) RemoveAttention(t.Id);
+            RefreshStatus();
+        });
+
+        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _refreshTimer.Tick += (_, _) => RefreshStatus();
+        _refreshTimer.Start();
+        RefreshStatus();
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    public NavItem SelectedNav
+    {
+        get => _selectedNav;
+        set
+        {
+            if (value == null || !SetProperty(ref _selectedNav, value)) return;
+            OnPropertyChanged(nameof(CurrentPage));
+            (value.Page as IPageViewModel)?.OnNavigatedTo();
+        }
+    }
+
+    public object CurrentPage => _selectedNav.Page;
+
+    public void Navigate(object page)
+    {
+        var nav = NavItems.FirstOrDefault(n => ReferenceEquals(n.Page, page));
+        if (nav != null) SelectedNav = nav;
+    }
+
+    // ------------------------------------------------------------------ threats
+
+    /// <summary>One view model per detection, shared by every list that shows it.</summary>
+    public ThreatItemViewModel GetItem(ThreatInfo threat)
+    {
+        if (_items.TryGetValue(threat.Id, out var existing))
+        {
+            if (!ReferenceEquals(existing.Threat, threat))
             {
-                try { System.Windows.Clipboard.SetText(path); Log("Copied: " + path); }
-                catch (Exception ex) { DebugLog.Write("UI", "clipboard failed: " + ex.Message); }
+                existing.Threat.Status = threat.Status;
+                existing.Threat.StatusMessage = threat.StatusMessage;
+                existing.RefreshAll();
             }
-        });
-
-        var s = _controller.Settings;
-        Mirror = string.IsNullOrWhiteSpace(s.Mirror) ? CvdUpdater.DefaultMirror : s.Mirror;
-        MaxFileSizeMB = (int)Math.Max(1, s.MaxFileSizeMB);
-        ThrottleDelayMs = s.ThrottleDelayMs;
-        MaxDegreeOfParallelism = s.MaxDegreeOfParallelism;
-        HeuristicRiskThreshold = s.HeuristicRiskThreshold;
-        AutoQuarantine = s.AutoQuarantine;
-        EnableHeuristics = s.EnableHeuristics;
-        EnableYara = s.EnableYara;
-        ExclusionsText = string.Join(Environment.NewLine, s.Exclusions);
-        if (ShellIntegration.IsInstalled(ResolveExePath()))
-            ContextMenuStatus = "Explorer context menu is installed for this exe.";
-        DebugLog.Write("UI", $"view model initialized, exe={ResolveExePath()}");
-
-        foreach (var t in _controller.Log.Recent(200))
-            History.Add(t);
-        RefreshDatabaseInfo();
-        UpdateStatus();
-        _ = InitializeAsync();
-    }
-
-    private async Task InitializeAsync()
-    {
-        var connected = await _controller.TryConnectToServiceAsync();
-        Log(connected ? "Connected to AegisAV background service." : "Background service not running; real-time protection is off until you enable it.");
-    }
-
-    private void OnThreat(ThreatInfo t)
-    {
-        DebugLog.Write("Threat", $"{t.ThreatName} | {t.FilePath} | {t.DetectionKind} | quarantined={t.Quarantined} | {t.Details}");
-        WpfApplication.Current?.Dispatcher.Invoke(() =>
-        {
-            History.Insert(0, t);
-            Log($"THREAT: {t.ThreatName} -> {t.FilePath} ({t.DetectionKind}){(t.Quarantined ? " [quarantined]" : "")}");
-        });
-        ThreatDetected?.Invoke(t);
-    }
-
-    private async Task UpdateDatabaseAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        RaiseBusy();
-        try
-        {
-            UpdateText = "Updating signatures...";
-            UpdateProgressValue = 0;
-            var progress = new Progress<UpdateProgress>(p =>
-            {
-                UpdateProgressValue = p.Percent;
-                var size = p.TotalBytes is > 0 ? $"{p.Percent:F1}%" : FormatBytes(p.BytesReceived);
-                UpdateText = $"{p.Phase}: {p.FileName} ({size})";
-            });
-            var result = await _controller.UpdateDatabaseAsync(
-                string.IsNullOrWhiteSpace(Mirror) ? null : Mirror, progress, CancellationToken.None);
-            UpdateText = result.Success ? "Update complete." : "Update failed: " + result.Message;
-            Log(result.Message);
-            RefreshDatabaseInfo();
+            return existing;
         }
-        catch (Exception ex)
+        var vm = new ThreatItemViewModel(Host, threat);
+        vm.Resolved += item =>
         {
-            UpdateText = "Update failed: " + ex.Message;
-            Log(ex.Message);
-        }
-        finally
-        {
-            _busy = false;
-            RaiseBusy();
-        }
-    }
-
-    public Task ScanPathsAsync(IList<string> paths) => RunScanAsync(ScanMode.Custom, paths);
-
-    private async Task RunScanAsync(ScanMode mode, IList<string>? customPaths = null)
-    {
-        if (_busy) return;
-        _busy = true;
-        RaiseBusy();
-        try
-        {
-            ScanText = $"Running {mode} scan...";
-            ScanProgressValue = 0;
-            var request = new ScanRequest { Mode = mode, Options = _controller.BuildScannerOptions() };
-            DebugLog.Write("Scan", $"start mode={mode} paths=[{string.Join(";", customPaths ?? new List<string>())}]");
-            if (customPaths != null)
-                foreach (var p in customPaths) request.CustomPaths.Add(p);
-
-            var progress = new Progress<ScanProgress>(p =>
-            {
-                ScanProgressValue = p.Percent;
-                ScanText = p.CurrentFile;
-                ScanStats = $"Files: {p.FilesScanned}   Threats: {p.ThreatsFound}   Skipped: {p.FilesSkipped}   Data: {FormatBytes(p.BytesScanned)}";
-            });
-
-            var summary = await _controller.RunScanAsync(request, progress, CancellationToken.None);
-            DebugLog.Write("Scan", $"done mode={summary.Mode} files={summary.FilesScanned} threats={summary.Threats.Count} skipped={summary.FilesSkipped}");
-            foreach (var t in summary.Threats) DebugLog.Write("Scan", $"THREAT {t.ThreatName} {t.FilePath} ({t.DetectionKind})");
-            ScanText = $"Scan finished: {summary.FilesScanned} files scanned, {summary.Threats.Count} threat(s), {summary.FilesSkipped} skipped.";
-            ScanStats = $"Data scanned: {FormatBytes(summary.BytesScanned)}";
-            Log($"Scan ({summary.Mode}) done: {summary.FilesScanned} files, {summary.Threats.Count} threats.");
-        }
-        catch (Exception ex)
-        {
-            ScanText = "Scan error: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            RaiseBusy();
-        }
-    }
-
-    private async Task RunCustomScanAsync()
-    {
-        var fileDialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select file(s) to scan (Cancel to pick a folder instead)",
-            Multiselect = true,
-            Filter = "All files (*.*)|*.*"
+            RemoveAttention(item.Threat.Id);
+            RefreshStatus();
         };
-        if (fileDialog.ShowDialog() == true && fileDialog.FileNames.Length > 0)
+        _items[threat.Id] = vm;
+        return vm;
+    }
+
+    private void AddAttention(ThreatItemViewModel item)
+    {
+        if (!item.Threat.NeedsAttention || Attention.Contains(item)) return;
+        Attention.Insert(0, item);
+        HomeNav.Badge = Attention.Count;
+    }
+
+    private void RemoveAttention(string id)
+    {
+        var item = Attention.FirstOrDefault(i => i.Threat.Id == id);
+        if (item != null) Attention.Remove(item);
+        HomeNav.Badge = Attention.Count;
+    }
+
+    private void OnThreatDetected(ThreatInfo t)
+    {
+        var item = GetItem(t);
+        AddAttention(item);
+        History.OnThreat(item);
+        Quarantine.Refresh();
+        RefreshStatus();
+
+        var file = System.IO.Path.GetFileName(t.FilePath);
+        if (t.Status == ThreatStatus.Quarantined)
+            NotificationRequested?.Invoke("Threat quarantined", $"{t.ThreatName} was found in {file} and safely moved to quarantine.", true);
+        else if (!Scan.IsRunning || t.Source == Engine.Watch.RealTimeProtector.SourceName)
+            NotificationRequested?.Invoke("Threat found", $"{t.ThreatName} was found in {file}. Open AegisAV to decide what to do.", true);
+    }
+
+    // ------------------------------------------------------------------ status
+
+    public StatusLevel Level { get => _level; private set => SetProperty(ref _level, value); }
+    public string StatusTitle { get => _statusTitle; private set => SetProperty(ref _statusTitle, value); }
+    public string StatusDetail { get => _statusDetail; private set => SetProperty(ref _statusDetail, value); }
+    public string FixText
+    {
+        get => _fixText;
+        private set
         {
-            await RunScanAsync(ScanMode.Custom, fileDialog.FileNames);
-            return;
+            if (SetProperty(ref _fixText, value)) OnPropertyChanged(nameof(HasFix));
         }
+    }
+    public bool HasFix => !string.IsNullOrEmpty(FixText);
 
-        using var folderDialog = new System.Windows.Forms.FolderBrowserDialog
+    /// <summary>Short text for the tray icon tooltip.</summary>
+    public string TrayText => $"AegisAV - {StatusTitle}";
+
+    public void RefreshStatus()
+    {
+        var defs = Host.Definitions;
+        var state = StateStore.Read();
+        var engine = Host.EngineState;
+        int pending = Attention.Count;
+        bool defsOld = !defs.Present || (defs.NewestBuildUtc is { } built && DateTime.UtcNow - built > TimeSpan.FromDays(3));
+
+        Func<Task>? fix = null;
+        string fixText = string.Empty;
+
+        if (pending > 0)
         {
-            Description = "Select a folder to scan"
-        };
-        if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK &&
-            !string.IsNullOrEmpty(folderDialog.SelectedPath))
-        {
-            await RunScanAsync(ScanMode.Custom, new List<string> { folderDialog.SelectedPath });
+            Level = StatusLevel.Danger;
+            StatusTitle = pending == 1 ? "1 threat needs your attention" : $"{pending} threats need your attention";
+            StatusDetail = "Review the items below and choose what to do with them.";
         }
-    }
-
-    private async Task ToggleShieldAsync()
-    {
-        var target = !ShieldEnabled;
-        await _controller.SetShieldAsync(target);
-        ShieldEnabled = target;
-        ShieldLabel = ShieldEnabled ? "Real-Time Shield: ON" : "Real-Time Shield: OFF";
-        Log(ShieldEnabled ? "Real-time shield enabled." : "Real-time shield DISABLED - system at risk.");
-    }
-
-    private void SaveSettings()
-    {
-        var s = _controller.Settings;
-        s.Mirror = Mirror;
-        s.MaxFileSizeMB = Math.Max(1, MaxFileSizeMB);
-        s.ThrottleDelayMs = Math.Max(0, ThrottleDelayMs);
-        s.MaxDegreeOfParallelism = Math.Max(1, MaxDegreeOfParallelism);
-        s.HeuristicRiskThreshold = Math.Clamp(HeuristicRiskThreshold, 1, 20);
-        s.AutoQuarantine = AutoQuarantine;
-        s.EnableHeuristics = EnableHeuristics;
-        s.EnableYara = EnableYara;
-        s.Exclusions = ExclusionsText
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
-        _controller.SaveSettings();
-        SettingsStatus = $"Saved at {DateTime.Now:HH:mm:ss}";
-        DebugLog.Write("Settings", $"saved mirror={s.Mirror} maxMB={s.MaxFileSizeMB} throttle={s.ThrottleDelayMs} threads={s.MaxDegreeOfParallelism} heur={s.HeuristicRiskThreshold} quarantine={s.AutoQuarantine} yara={s.EnableYara} heurOn={s.EnableHeuristics} exclusions={s.Exclusions.Count}");
-    }
-
-    private static string? ExtractPath(object? item) => item switch
-    {
-        ThreatInfo t => t.FilePath,
-        QuarantineRecord q => q.OriginalPath,
-        _ => null
-    };
-
-    private void OpenThreatPathInExplorer(object? item)
-    {
-        var path = ExtractPath(item);
-        if (path == null) return;
-        if (File.Exists(path) || Directory.Exists(path))
+        else if (engine is EngineState.NotInstalled or EngineState.Failed)
         {
-            OpenExplorerSelect(path);
+            Level = StatusLevel.Danger;
+            StatusTitle = "Protection isn't working";
+            StatusDetail = Host.EngineMessage;
+            fixText = "Try again";
+            fix = async () => await Task.Run(() => Host.Engine.EnsureRunningAsync());
+        }
+        else if (!defs.Present)
+        {
+            Level = Host.IsUpdating ? StatusLevel.Busy : StatusLevel.Danger;
+            StatusTitle = Host.IsUpdating ? "Downloading virus definitions..." : "Virus definitions are missing";
+            StatusDetail = Host.IsUpdating
+                ? "This first download is about 200 MB and only happens once. You can keep using your PC."
+                : state.LastUpdateMessage.Length > 0 ? state.LastUpdateMessage : "AegisAV needs to download virus definitions before it can protect you.";
+            if (!Host.IsUpdating)
+            {
+                fixText = "Download now";
+                fix = Home.UpdateNowAsync;
+            }
+        }
+        else if (engine == EngineState.Starting || engine == EngineState.Unknown)
+        {
+            Level = StatusLevel.Busy;
+            StatusTitle = "Starting protection...";
+            StatusDetail = "The scan engine is loading millions of virus signatures. This takes up to a minute.";
+        }
+        else if (!Host.ShieldEnabled)
+        {
+            Level = StatusLevel.Warning;
+            StatusTitle = "Real-time protection is off";
+            StatusDetail = "New downloads and programs are not being checked automatically.";
+            fixText = "Turn on";
+            fix = () => Host.SetShieldAsync(true);
+        }
+        else if (!Host.ShieldActive)
+        {
+            Level = StatusLevel.Busy;
+            StatusTitle = "Starting real-time protection...";
+            StatusDetail = Host.ShieldProblem ?? string.Empty;
+        }
+        else if (defsOld)
+        {
+            Level = StatusLevel.Warning;
+            StatusTitle = "Virus definitions are out of date";
+            StatusDetail = $"Last updated {Friendly.Ago(defs.NewestBuildUtc)}. New threats may be missed.";
+            fixText = Host.IsUpdating ? string.Empty : "Update now";
+            fix = Host.IsUpdating ? null : Home.UpdateNowAsync;
+        }
+        else if (state.LastScanUtc == null)
+        {
+            Level = StatusLevel.Good;
+            StatusTitle = "You're protected";
+            StatusDetail = "Tip: run a Quick scan to check your PC for anything that arrived before AegisAV was installed.";
+            fixText = "Run a Quick scan";
+            fix = () => Scan.StartAsync(ScanMode.Quick);
         }
         else
         {
-            var dir = Path.GetDirectoryName(path);
-            if (dir != null && Directory.Exists(dir))
-                OpenExplorerSelect(dir);
-            else
-                Log("Path no longer exists: " + path);
+            Level = StatusLevel.Good;
+            StatusTitle = "You're protected";
+            StatusDetail = "Real-time protection is on and your virus definitions are up to date.";
         }
-        DebugLog.Write("UI", "open in explorer: " + path);
+
+        _fixAction = fix;
+        FixText = fixText;
+        OnPropertyChanged(nameof(TrayText));
+        Home.Refresh();
+        Settings.RefreshEngineInfo();
+        StatusRefreshed?.Invoke();
     }
 
-    private static string ResolveExePath()
-    {
-        // When launched via "dotnet run", Environment.ProcessPath is dotnet.exe;
-        // prefer the real apphost next to the app dll.
-        var apphost = Path.Combine(AppContext.BaseDirectory, "AegisAV.exe");
-        return File.Exists(apphost) ? apphost : (Environment.ProcessPath ?? "AegisAV.exe");
-    }
+    public event Action? StatusRefreshed;
 
-    private static void OpenExplorerSelect(string path)
-    {
-        try
-        {
-            if (path.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && !File.Exists(path))
-                File.WriteAllText(path, "");
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            DebugLog.Write("UI", "open in explorer failed: " + ex.Message);
-        }
-    }
+    public void RequestNotification(string title, string message, bool warning) =>
+        NotificationRequested?.Invoke(title, message, warning);
+}
 
-    private void RefreshQuarantine()
-    {
-        QuarantineItems.Clear();
-        foreach (var item in _controller.Quarantine.List())
-            QuarantineItems.Add(item);
-    }
-
-    private async Task RestoreSelectedAsync()
-    {
-        if (SelectedQuarantine == null || _busy) return;
-        _busy = true;
-        RaiseBusy();
-        try
-        {
-            using var folderDialog = new System.Windows.Forms.FolderBrowserDialog
-            {
-                Description = "Restore to folder"
-            };
-            if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK &&
-                !string.IsNullOrEmpty(folderDialog.SelectedPath))
-            {
-                var dest = await _controller.Quarantine.RestoreAsync(SelectedQuarantine.Id, folderDialog.SelectedPath);
-                Log($"Restored {SelectedQuarantine.ThreatName} to {dest}");
-                RefreshQuarantine();
-            }
-        }
-        catch (Exception ex)
-        {
-            Log("Restore failed: " + ex.Message);
-        }
-        finally
-        {
-            _busy = false;
-            RaiseBusy();
-        }
-    }
-
-    private async Task DeleteSelectedAsync()
-    {
-        if (SelectedQuarantine == null || _busy) return;
-        _busy = true;
-        RaiseBusy();
-        try
-        {
-            await _controller.Quarantine.DeletePermanentlyAsync(SelectedQuarantine.Id);
-            Log($"Permanently deleted {SelectedQuarantine.ThreatName} ({SelectedQuarantine.OriginalPath})");
-            RefreshQuarantine();
-        }
-        catch (Exception ex)
-        {
-            Log("Delete failed: " + ex.Message);
-        }
-        finally
-        {
-            _busy = false;
-            RaiseBusy();
-        }
-    }
-
-    private void RefreshDatabaseInfo()
-    {
-        var status = _controller.GetDatabaseStatus();
-        SignatureCountText = status.SignatureCount.ToString("N0");
-        LastUpdated = status.LastUpdatedUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "Never";
-        DbVersions = $"main {status.MainVersion}  daily {status.DailyVersion}".Trim();
-    }
-
-    private void UpdateStatus()
-    {
-        if (ShieldEnabled)
-        {
-            StatusText = "Protected";
-            StatusBrush = GoodBrush;
-        }
-        else
-        {
-            StatusText = "At Risk";
-            StatusBrush = BadBrush;
-        }
-    }
-
-    private void RaiseBusy()
-    {
-        (UpdateDatabaseCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (QuickScanCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (FullScanCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (CustomScanCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (RestoreQuarantineCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (DeleteQuarantineCommand as RelayCommand)?.RaiseCanExecuteChanged();
-    }
-
-    private void Log(string message)
-    {
-        LogText = $"[{DateTime.Now:HH:mm:ss}] {message}";
-    }
-
-    private static string FormatBytes(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / (1.0 * (1 << 30)):F1} GB",
-        >= 1L << 20 => $"{bytes / (1.0 * (1 << 20)):F1} MB",
-        >= 1L << 10 => $"{bytes / (1.0 * (1 << 10)):F1} KB",
-        _ => $"{bytes} B"
-    };
-
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
+/// <summary>Pages that want to refresh when shown.</summary>
+public interface IPageViewModel
+{
+    void OnNavigatedTo();
 }

@@ -56,7 +56,6 @@ public sealed class NativeYaraEngine : IYaraEngine, IDisposable
     private IntPtr _rules;
     private bool _initialized;
     private YaraScanCallback? _callback;
-    private List<string> _matches = new();
 
     public bool IsAvailable { get; private set; }
     public int RuleCount { get; private set; }
@@ -142,12 +141,22 @@ public sealed class NativeYaraEngine : IYaraEngine, IDisposable
                 if (off < buffer.Length) Array.Resize(ref buffer, off);
             }
 
-            _matches = new List<string>();
-            int rc = yr_rules_scan_mem(_rules, buffer, (UIntPtr)buffer.Length, 0, _callback!, IntPtr.Zero, 30);
+            // matches are collected per call (via userData) so parallel scans never mix results
+            var matches = new List<string>();
+            var handle = GCHandle.Alloc(matches);
+            int rc;
+            try
+            {
+                rc = yr_rules_scan_mem(_rules, buffer, (UIntPtr)buffer.Length, 0, _callback!, GCHandle.ToIntPtr(handle), 30);
+            }
+            finally
+            {
+                handle.Free();
+            }
             if (rc != 0)
                 return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
-            IReadOnlyList<string> result = _matches.Distinct(StringComparer.Ordinal).ToList();
+            IReadOnlyList<string> result = matches.Distinct(StringComparer.Ordinal).ToList();
             return Task.FromResult(result);
         }
         catch (OperationCanceledException)
@@ -169,9 +178,10 @@ public sealed class NativeYaraEngine : IYaraEngine, IDisposable
             if (identifierPtr != IntPtr.Zero)
             {
                 var identifier = Marshal.PtrToStringAnsi(identifierPtr);
-                if (!string.IsNullOrEmpty(identifier))
+                if (!string.IsNullOrEmpty(identifier) && userData != IntPtr.Zero &&
+                    GCHandle.FromIntPtr(userData).Target is List<string> matches)
                 {
-                    lock (_matches) _matches.Add(identifier);
+                    matches.Add(identifier);
                 }
             }
         }

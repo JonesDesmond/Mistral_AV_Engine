@@ -1,0 +1,10 @@
+# build output
+bin/
+obj/
+out/
+*.user
+.vs/
+TestResults/
+
+# installer build inputs downloaded by installer/build-installer.ps1
+installer/downloads/

@@ -1,0 +1,16 @@
+AegisAV - simple antivirus for Windows built on ClamAV
+
+AegisAV is provided "as is", without warranty of any kind. No antivirus can detect every
+threat; keep your system and software up to date and keep backups of important files.
+
+AegisAV includes the ClamAV(R) antivirus engine, which is open-source software licensed
+under the GNU General Public License version 2. ClamAV is a registered trademark of
+Cisco Systems, Inc. AegisAV is not affiliated with or endorsed by Cisco. The ClamAV source
+code and license are available at https://github.com/Cisco-Talos/clamav and
+https://www.clamav.net/.
+
+AegisAV also includes the Microsoft Visual C++ Redistributable, which is installed under
+Microsoft's own license terms, and the WPF-UI library (MIT license).
+
+Virus definitions are downloaded from the official ClamAV servers by ClamAV's freshclam
+tool, which verifies their digital signatures.

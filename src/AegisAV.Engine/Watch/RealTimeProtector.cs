@@ -1,51 +1,66 @@
-using AegisAV.Engine.Audit;
-using AegisAV.Engine.Quarantine;
 using AegisAV.Engine.Scanning;
-using AegisAV.Engine.Signatures;
-using AegisAV.Engine.Yara;
 using AegisAV.Shared.Models;
 
 namespace AegisAV.Engine.Watch;
 
 /// <summary>
-/// Orchestrates the user-mode real-time guards: file-system watcher plus
-/// WMI process monitor, both feeding the shared scanning engine.
+/// Real-time protection: folder watcher + new-process monitor, both using the shared
+/// scanner. Restartable; reports what is actually running.
 /// </summary>
 public sealed class RealTimeProtector : IDisposable
 {
-    private readonly Scanner _scanner;
     private readonly FileSystemGuard _fileGuard;
     private readonly ProcessMonitor _processMonitor;
 
-    public event Action<ThreatInfo>? ThreatDetected;
+    public const string SourceName = "Real-time protection";
 
-    public bool FileSystemGuardActive => _fileGuard.IsActive;
+    public bool Enabled { get; private set; }
+    public bool FileGuardActive => _fileGuard.IsActive;
+    public int WatchedFolderCount => _fileGuard.WatchedDirectories.Count;
     public bool ProcessMonitorActive => _processMonitor.IsRunning;
     public string? ProcessMonitorError => _processMonitor.LastError;
 
-    public RealTimeProtector(SignatureDatabase db, QuarantineManager? quarantine = null, DetectionLog? log = null,
-        IYaraEngine? yara = null, bool blockProcesses = true, ScannerOptions? guardOptions = null)
+    public RealTimeProtector(Func<Scanner> scanner, Func<ScannerOptions> options, Func<ScanPolicy> policy)
     {
-        _scanner = new Scanner(db, yara, quarantine, log);
-        _fileGuard = new FileSystemGuard(_scanner, guardOptions);
-        _processMonitor = new ProcessMonitor(db, blockProcesses);
+        Task<ThreatInfo?> Scan(string path, CancellationToken ct) =>
+            scanner().ScanSingleFileAsync(path, options(), SourceName, ct);
 
-        _scanner.ThreatFound += t => ThreatDetected?.Invoke(t);
-        _fileGuard.ThreatDetected += t => ThreatDetected?.Invoke(t);
-        _processMonitor.ThreatDetected += t => ThreatDetected?.Invoke(t);
+        _fileGuard = new FileSystemGuard((p, ct) => Scan(p, ct), policy);
+        _processMonitor = new ProcessMonitor(Scan);
     }
 
     public void Start(bool includeProcessMonitor = true)
     {
-        _fileGuard.Start();
-        if (includeProcessMonitor)
-            _processMonitor.Start(Environment.ProcessId);
+        _fileGuard.Start(UserLocations.HighRiskFolders());
+        if (includeProcessMonitor) _processMonitor.Start();
+        Enabled = true;
     }
 
     public void Stop()
     {
         _fileGuard.Stop();
         _processMonitor.Stop();
+        Enabled = false;
+    }
+
+    /// <summary>Plain-language problem description, or null when everything that should run is running.</summary>
+    public string? Problem
+    {
+        get
+        {
+            if (!Enabled) return null;
+            if (!FileGuardActive) return "Real-time protection could not watch any folders.";
+            return null;
+        }
+    }
+
+    public ServiceStatus FillStatus(ServiceStatus status)
+    {
+        status.ShieldEnabled = Enabled;
+        status.ShieldActive = Enabled && FileGuardActive;
+        status.WatchedFolders = WatchedFolderCount;
+        status.ShieldProblem = Problem;
+        return status;
     }
 
     public void Dispose()

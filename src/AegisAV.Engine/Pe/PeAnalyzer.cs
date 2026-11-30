@@ -23,24 +23,17 @@ public sealed class PeReport
 /// </summary>
 public static class PeAnalyzer
 {
-    private const double HighEntropyThreshold = 7.2;
+    private const double HighEntropyThreshold = 7.4;
 
+    // Only APIs that are rare in ordinary software. Common ones (LoadLibrary, GetProcAddress,
+    // CreateProcess, RegSetValueEx, ...) appear in almost every program and caused false alarms.
     private static readonly HashSet<string> InjectionApis = new(StringComparer.OrdinalIgnoreCase)
     {
-        "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread",
-        "SetWindowsHookExA", "SetWindowsHookExW", "VirtualProtectEx",
-        "QueueUserAPC", "NtUnmapViewOfSection"
+        "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread", "CreateRemoteThreadEx",
+        "NtUnmapViewOfSection", "ZwUnmapViewOfSection", "QueueUserAPC", "SetThreadContext"
     };
 
-    private static readonly HashSet<string> SuspiciousApis = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "OpenProcess", "WinExec", "URLDownloadToFileA", "URLDownloadToFileW",
-        "LoadLibraryA", "LoadLibraryW", "GetProcAddress",
-        "CreateProcessA", "CreateProcessW", "ShellExecuteA", "ShellExecuteW",
-        "InternetOpenA", "InternetOpenW", "HttpSendRequestA", "HttpSendRequestW",
-        "CryptAcquireContextA", "CryptAcquireContextW", "AdjustTokenPrivileges",
-        "RegSetValueExA", "RegSetValueExW"
-    };
+    private const uint ImageScnMemExecute = 0x20000000;
 
     private static readonly string[] DocumentExtensions =
     {
@@ -50,7 +43,7 @@ public static class PeAnalyzer
 
     private static readonly string[] ExecutableExtensions = { ".exe", ".scr", ".com", ".pif", ".bat", ".cmd", ".msi", ".dll", ".cpl" };
 
-    public static PeReport AnalyzeFile(string path, long maxBytesToRead = 128L * 1024 * 1024)
+    public static PeReport AnalyzeFile(string path, long maxBytesToRead = 32L * 1024 * 1024)
     {
         var report = new PeReport();
         byte[] data;
@@ -104,7 +97,12 @@ public static class PeAnalyzer
             uint vaddr = BitConverter.ToUInt32(data.Slice(sec + 12, 4));
             uint rawsize = BitConverter.ToUInt32(data.Slice(sec + 16, 4));
             uint rawptr = BitConverter.ToUInt32(data.Slice(sec + 20, 4));
+            uint characteristics = BitConverter.ToUInt32(data.Slice(sec + 36, 4));
             sections.Add((name, vsize, vaddr, rawsize, rawptr));
+
+            // compressed resources/overlays are normal; only executable code that looks
+            // encrypted suggests a packer
+            if ((characteristics & ImageScnMemExecute) == 0) continue;
 
             long virtualLen = vsize == 0 ? rawsize : vsize;
             int len = (int)Math.Min(rawsize, Math.Min(virtualLen, 4L * 1024 * 1024));
@@ -121,8 +119,8 @@ public static class PeAnalyzer
 
         if (report.MaxSectionEntropy > HighEntropyThreshold)
         {
-            report.Flags.Add($"High section entropy {report.MaxSectionEntropy:F2} in '{report.HighestEntropySection}' (possible packed/encrypted payload)");
-            report.RiskScore += 5;
+            report.Flags.Add($"Executable code in '{report.HighestEntropySection}' looks encrypted or packed (entropy {report.MaxSectionEntropy:F2})");
+            report.RiskScore += 4;
         }
 
         if (report.NumberOfSections == 0 || report.NumberOfSections > 96)
@@ -142,16 +140,6 @@ public static class PeAnalyzer
             }
         }
 
-        if (report.TimeDateStamp > 0)
-        {
-            var ts = DateTimeOffset.FromUnixTimeSeconds(report.TimeDateStamp);
-            if (ts > DateTimeOffset.UtcNow.AddDays(1))
-            {
-                report.Flags.Add($"Future PE timestamp ({ts:yyyy-MM-dd HH:mm:ss} UTC)");
-                report.RiskScore += 1;
-            }
-        }
-
         if (ddBase + 16 <= data.Length)
         {
             uint importRva = BitConverter.ToUInt32(data.Slice(ddBase + 8, 4));
@@ -164,12 +152,16 @@ public static class PeAnalyzer
                     for (int d = 0; descOff + d * 20 + 20 <= data.Length; d++)
                     {
                         int desc = descOff + d * 20;
+                        uint originalFirstThunk = BitConverter.ToUInt32(data.Slice(desc, 4));
                         uint nameRva = BitConverter.ToUInt32(data.Slice(desc + 12, 4));
                         uint firstThunk = BitConverter.ToUInt32(data.Slice(desc + 16, 4));
                         if (nameRva == 0 && firstThunk == 0) break;
+                        if (d > 4096) break; // corrupt table
 
                         string dll = ReadCString(data, RvaToOffset(sections, nameRva, data.Length));
-                        int thunkOff = RvaToOffset(sections, firstThunk, data.Length);
+                        // the lookup table (OriginalFirstThunk) holds names even for bound imports;
+                        // the IAT (FirstThunk) may already contain addresses
+                        int thunkOff = RvaToOffset(sections, originalFirstThunk != 0 ? originalFirstThunk : firstThunk, data.Length);
                         if (thunkOff < 0) continue;
 
                         for (int t = 0; thunkOff + t * thunkSize + thunkSize <= data.Length; t++)
@@ -177,7 +169,7 @@ public static class PeAnalyzer
                             ulong entry = report.Is64Bit
                                 ? BitConverter.ToUInt64(data.Slice(thunkOff + t * thunkSize, 8))
                                 : BitConverter.ToUInt32(data.Slice(thunkOff + t * thunkSize, 4));
-                            if (entry == 0) break;
+                            if (entry == 0 || t > 16384) break;
 
                             bool byName = report.Is64Bit
                                 ? (entry & (1UL << 63)) == 0
@@ -188,14 +180,11 @@ public static class PeAnalyzer
                             if (hintOff >= 0 && hintOff + 2 < data.Length)
                             {
                                 string api = ReadCString(data, hintOff + 2);
-                                if (InjectionApis.Contains(api) || SuspiciousApis.Contains(api))
+                                if (InjectionApis.Contains(api))
                                 {
                                     var qualified = $"{dll}!{api}";
                                     if (!report.SuspiciousImports.Contains(qualified))
-                                    {
                                         report.SuspiciousImports.Add(qualified);
-                                        report.RiskScore += InjectionApis.Contains(api) ? 4 : 1;
-                                    }
                                 }
                             }
                         }
@@ -205,13 +194,17 @@ public static class PeAnalyzer
         }
 
         if (report.SuspiciousImports.Count > 0)
-            report.Flags.Add("Suspicious API imports: " + string.Join(", ", report.SuspiciousImports));
+        {
+            // one such API can be legitimate (debuggers, games); the classic injection trio is not
+            report.RiskScore += report.SuspiciousImports.Count >= 3 ? 6 : 2;
+            report.Flags.Add("Imports code-injection APIs: " + string.Join(", ", report.SuspiciousImports));
+        }
 
         var mismatch = CheckExtensionMismatch(fileName);
         if (mismatch != null)
         {
             report.Flags.Add(mismatch);
-            report.RiskScore += 4;
+            report.RiskScore += 6;
         }
 
         return report;
@@ -258,7 +251,7 @@ public static class PeAnalyzer
                 return off >= 0 && off < dataLength ? (int)off : -1;
             }
         }
-        return rva < dataLength ? (int)rva : -1;
+        return -1; // not inside any section: don't guess
     }
 
     private static string ReadCString(ReadOnlySpan<byte> data, int offset)

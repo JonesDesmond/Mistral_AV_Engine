@@ -1,90 +1,145 @@
 <Application x:Class="AegisAV.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:app="clr-namespace:AegisAV.App"
-             StartupUri="MainWindow.xaml">
+             xmlns:vm="clr-namespace:AegisAV.App.ViewModels"
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
-            <app:IndexToVisibilityConverter x:Key="IndexToVis"/>
-            <Color x:Key="BgDark">#FF12151C</Color>
-            <Color x:Key="Panel">#FF1C2230</Color>
-            <Color x:Key="PanelLight">#FF252D40</Color>
-            <Color x:Key="Accent">#FF4CC2FF</Color>
-            <Color x:Key="Good">#FF3FD68F</Color>
-            <Color x:Key="Bad">#FFFF5C6C</Color>
-            <Color x:Key="TextMain">#FFE6EAF2</Color>
-            <Color x:Key="TextDim">#FF9AA4B8</Color>
-            <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgDark}"/>
-            <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource Panel}"/>
-            <SolidColorBrush x:Key="PanelLightBrush" Color="{StaticResource PanelLight}"/>
-            <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}"/>
-            <SolidColorBrush x:Key="GoodBrush" Color="{StaticResource Good}"/>
-            <SolidColorBrush x:Key="BadBrush" Color="{StaticResource Bad}"/>
-            <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextMain}"/>
-            <SolidColorBrush x:Key="TextDimBrush" Color="{StaticResource TextDim}"/>
-            <Style x:Key="Card" TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-                <Setter Property="CornerRadius" Value="10"/>
-                <Setter Property="Padding" Value="14"/>
-                <Setter Property="Margin" Value="6"/>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Light" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <app:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <app:HasValueToVisibilityConverter x:Key="HasValueToVis" />
+
+            <!-- typography -->
+            <Style x:Key="PageTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="28" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="Margin" Value="0,0,0,4" />
             </Style>
-            <Style x:Key="ActionButton" TargetType="Button">
-                <Setter Property="Background" Value="{StaticResource PanelLightBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Padding" Value="14,8"/>
-                <Setter Property="Margin" Value="4"/>
-                <Setter Property="Cursor" Value="Hand"/>
+            <Style x:Key="PageSubtitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,0,0,20" />
             </Style>
-            <Style TargetType="ContextMenu">
-                <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource PanelLightBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Padding" Value="4,2"/>
+            <Style x:Key="SectionHeader" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="Margin" Value="0,24,0,10" />
             </Style>
-            <Style TargetType="MenuItem">
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                <Setter Property="Padding" Value="10,6"/>
+            <Style x:Key="Secondary" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <Style TargetType="GridViewColumnHeader">
-                <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource TextDimBrush}"/>
-                <Setter Property="Padding" Value="8,6"/>
-                <Setter Property="BorderBrush" Value="{StaticResource PanelLightBrush}"/>
-                <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Style x:Key="Caption" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <Style x:Key="ListRow" TargetType="ListViewItem">
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                <Setter Property="Padding" Value="6,4"/>
-                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ListViewItem">
-                            <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
-                                    <Setter Property="Foreground" Value="#FF0B0E14"/>
-                                </Trigger>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource PanelLightBrush}"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
+
+            <!-- surfaces -->
+            <Style x:Key="CardBorder" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16" />
             </Style>
-            <Style x:Key="InputBox" TargetType="TextBox">
-                <Setter Property="Background" Value="{StaticResource PanelLightBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource PanelLightBrush}"/>
-                <Setter Property="Padding" Value="8,6"/>
-                <Setter Property="Margin" Value="0,4"/>
-                <Setter Property="VerticalContentAlignment" Value="Center"/>
+
+            <Style x:Key="PageScroller" TargetType="ScrollViewer">
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="Padding" Value="32,20,32,32" />
+            </Style>
+
+            <!-- One detection: used on Home, Scan results and History -->
+            <DataTemplate x:Key="ThreatCardTemplate" DataType="{x:Type vm:ThreatItemViewModel}">
+                <Border x:Name="Card" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,0,8">
+                    <Border.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open file location" Command="{Binding OpenLocationCommand}" />
+                            <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}" />
+                        </ContextMenu>
+                    </Border.ContextMenu>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="Stripe" Grid.Column="0" CornerRadius="8,0,0,8" Background="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <ui:SymbolIcon x:Name="Icon" Grid.Column="1" Symbol="ShieldError24" FontSize="28" Margin="16,16,12,16"
+                                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Grid.Column="2" Margin="0,14,12,14">
+                            <TextBlock Text="{Binding FileName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" ToolTip="{Binding FullPath}" />
+                            <TextBlock Text="{Binding Folder}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                       ToolTip="{Binding FullPath}" Margin="0,1,0,6" />
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                <Run Text="{Binding ThreatName, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text=" · " /><Run Text="{Binding KindText, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0">
+                                <Run Text="{Binding When, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Source, Mode=OneWay}" />
+                                <Run Text=" · " /><Run Text="{Binding StatusText, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Secondary}" FontSize="13" Margin="0,6,0,0"
+                                       Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVis}}" />
+                            <Expander Header="Technical details" Margin="0,6,0,0" Padding="0" FontSize="12"
+                                      Visibility="{Binding Details, Converter={StaticResource HasValueToVis}}">
+                                <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                            </Expander>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,16,12"
+                                    Visibility="{Binding CanAct, Converter={StaticResource BoolToVis}}">
+                            <ui:Button Content="Quarantine" Appearance="Primary" Command="{Binding QuarantineCommand}" Margin="0,0,8,0"
+                                       Icon="{ui:SymbolIcon BoxArrowLeft24}"
+                                       ToolTip="Move the file to the encrypted quarantine, where it can't run. You can restore it later." />
+                            <ui:Button Content="It's safe" Command="{Binding AllowCommand}" Margin="0,0,8,0"
+                                       ToolTip="Never warn about this file again" />
+                            <ui:Button Content="Dismiss" Appearance="Transparent" Command="{Binding IgnoreCommand}"
+                                       ToolTip="Hide this warning for now (the file stays where it is)" />
+                        </StackPanel>
+                        <ui:ProgressRing Grid.Column="3" IsIndeterminate="True" Width="24" Height="24" Margin="0,0,24,0"
+                                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Tone}" Value="Danger">
+                        <Setter TargetName="Stripe" Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                        <Setter TargetName="Stripe" Property="Background" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                        <Setter TargetName="Icon" Property="Symbol" Value="Warning24" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="Success">
+                        <Setter TargetName="Stripe" Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                        <Setter TargetName="Icon" Property="Symbol" Value="ShieldCheckmark24" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="Neutral">
+                        <Setter TargetName="Icon" Property="Symbol" Value="Shield24" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- big clickable tile (scan choices) -->
+            <Style x:Key="TileButton" TargetType="ui:CardAction">
+                <Setter Property="Margin" Value="0,0,12,12" />
+                <Setter Property="Padding" Value="18" />
+                <Setter Property="IsChevronVisible" Value="False" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

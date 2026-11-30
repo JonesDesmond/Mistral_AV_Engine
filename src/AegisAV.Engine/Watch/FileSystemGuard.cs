@@ -1,158 +1,176 @@
 using System.Threading.Channels;
 using AegisAV.Engine.Scanning;
-using AegisAV.Shared.Models;
+using AegisAV.Shared;
 
 namespace AegisAV.Engine.Watch;
 
 /// <summary>
-/// Watches high-risk directories with FileSystemWatcher (ReadDirectoryChangesW
-/// under the hood) and scans newly created/modified files automatically.
+/// Watches high-risk folders and scans new or changed files after they settle.
+/// Can be stopped and started any number of times (each start gets a fresh queue and token).
 /// </summary>
 public sealed class FileSystemGuard : IDisposable
 {
-    private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(750);
+    private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(1500);
 
-    private readonly Scanner _scanner;
-    private readonly ScannerOptions _opts;
+    private readonly Func<string, CancellationToken, Task> _scanFile;
+    private readonly Func<ScanPolicy> _policy;
     private readonly List<FileSystemWatcher> _watchers = new();
-    private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
-    private readonly CancellationTokenSource _cts = new();
-    private readonly SemaphoreSlim _scanSlots = new(2);
+    private readonly object _gate = new();
+    private Channel<string>? _queue;
+    private CancellationTokenSource? _cts;
     private Task? _consumer;
 
-    public event Action<ThreatInfo>? ThreatDetected;
-    public bool IsActive => _watchers.Count > 0 && !_cts.IsCancellationRequested;
-    public IReadOnlyList<string> WatchedDirectories => _watchers.Select(w => w.Path).ToList();
-
-    public FileSystemGuard(Scanner scanner, ScannerOptions? options = null)
+    public bool IsActive
     {
-        _scanner = scanner;
-        _opts = options ?? ScannerOptions.CreateDefault();
-        _scanner.ThreatFound += t => ThreatDetected?.Invoke(t);
-    }
-
-    public static IReadOnlyList<string> DefaultWatchedDirectories()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-
-        var candidates = new List<string>
+        get
         {
-            Path.Combine(home, "Downloads"),
-            Path.Combine(home, "Desktop"),
-            Path.GetTempPath(),
-            Path.Combine(localAppData, "Temp"),
-            Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\Startup"),
-            Path.Combine(programData, @"Microsoft\Windows\Start Menu\Programs\Startup")
-        };
-        return candidates.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    public void Start(IEnumerable<string>? directories = null)
-    {
-        StopWatchers();
-        foreach (var dir in directories ?? DefaultWatchedDirectories())
-        {
-            try
-            {
-                var watcher = new FileSystemWatcher(dir)
-                {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
-                                   NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
-                    InternalBufferSize = 1024 * 1024,
-                    EnableRaisingEvents = true
-                };
-                watcher.Created += OnFsEvent;
-                watcher.Changed += OnFsEvent;
-                watcher.Renamed += OnRenamed;
-                _watchers.Add(watcher);
-            }
-            catch
-            {
-                // directory vanished or access denied: skip it
-            }
+            lock (_gate) return _watchers.Count > 0 && _cts is { IsCancellationRequested: false } && _consumer is { IsCompleted: false };
         }
-        _consumer = Task.Run(ConsumeAsync);
+    }
+
+    public IReadOnlyList<string> WatchedDirectories
+    {
+        get
+        {
+            lock (_gate) return _watchers.Select(w => w.Path).ToList();
+        }
+    }
+
+    public FileSystemGuard(Func<string, CancellationToken, Task> scanFile, Func<ScanPolicy> policy)
+    {
+        _scanFile = scanFile;
+        _policy = policy;
+    }
+
+    public void Start(IEnumerable<string> directories)
+    {
+        Stop();
+        lock (_gate)
+        {
+            _cts = new CancellationTokenSource();
+            _queue = Channel.CreateBounded<string>(new BoundedChannelOptions(50_000) { FullMode = BoundedChannelFullMode.DropOldest });
+            foreach (var dir in directories)
+            {
+                var watcher = CreateWatcher(dir);
+                if (watcher != null) _watchers.Add(watcher);
+            }
+            var token = _cts.Token;
+            var queue = _queue;
+            _consumer = Task.Run(() => ConsumeAsync(queue, token));
+            DebugLog.Write("RealTime", $"watching {_watchers.Count} folder(s): {string.Join("; ", _watchers.Select(w => w.Path))}");
+        }
+    }
+
+    private FileSystemWatcher? CreateWatcher(string dir)
+    {
+        try
+        {
+            var watcher = new FileSystemWatcher(dir)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
+                InternalBufferSize = 64 * 1024
+            };
+            watcher.Created += OnFsEvent;
+            watcher.Changed += OnFsEvent;
+            watcher.Renamed += (_, e) => Enqueue(e.FullPath);
+            watcher.Error += (_, e) => OnWatcherError(watcher, e.GetException());
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("RealTime", $"cannot watch {dir}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Buffer overflow or the folder was removed: recreate the watcher instead of silently going blind.</summary>
+    private void OnWatcherError(FileSystemWatcher watcher, Exception ex)
+    {
+        DebugLog.Write("RealTime", $"watcher error on {watcher.Path}: {ex.Message}; restarting it");
+        lock (_gate)
+        {
+            if (_cts is null or { IsCancellationRequested: true }) return;
+            var idx = _watchers.IndexOf(watcher);
+            if (idx < 0) return;
+            try { watcher.EnableRaisingEvents = false; watcher.Dispose(); } catch { }
+            var replacement = Directory.Exists(watcher.Path) ? CreateWatcher(watcher.Path) : null;
+            if (replacement != null) _watchers[idx] = replacement;
+            else _watchers.RemoveAt(idx);
+        }
     }
 
     public void Stop()
     {
-        StopWatchers();
-        try { _cts.Cancel(); } catch { }
-    }
-
-    private void StopWatchers()
-    {
-        foreach (var w in _watchers)
+        Task? consumer;
+        lock (_gate)
         {
-            try { w.EnableRaisingEvents = false; w.Dispose(); } catch { }
+            foreach (var w in _watchers)
+            {
+                try { w.EnableRaisingEvents = false; w.Dispose(); } catch { }
+            }
+            _watchers.Clear();
+            try { _cts?.Cancel(); } catch { }
+            _queue?.Writer.TryComplete();
+            consumer = _consumer;
+            _consumer = null;
         }
-        _watchers.Clear();
+        try { consumer?.Wait(TimeSpan.FromSeconds(5)); } catch { }
+        lock (_gate)
+        {
+            _cts?.Dispose();
+            _cts = null;
+            _queue = null;
+        }
     }
 
-    private void OnFsEvent(object sender, FileSystemEventArgs e) => _queue.Writer.TryWrite(e.FullPath);
+    private void OnFsEvent(object sender, FileSystemEventArgs e) => Enqueue(e.FullPath);
 
-    private void OnRenamed(object sender, RenamedEventArgs e) => _queue.Writer.TryWrite(e.FullPath);
+    private void Enqueue(string path) => _queue?.Writer.TryWrite(path);
 
-    private async Task ConsumeAsync()
+    private async Task ConsumeAsync(Channel<string> queue, CancellationToken ct)
     {
         var lastSeen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        while (!_cts.IsCancellationRequested)
+        using var slots = new SemaphoreSlim(2);
+        var running = new List<Task>();
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                if (await _queue.Reader.WaitToReadAsync(_cts.Token).ConfigureAwait(false))
-                {
-                    while (_queue.Reader.TryRead(out var path))
-                        lastSeen[path] = DateTime.UtcNow;
-                }
+                while (queue.Reader.TryRead(out var path))
+                    lastSeen[path] = DateTime.UtcNow;
 
                 var now = DateTime.UtcNow;
+                var policy = _policy();
                 foreach (var due in lastSeen.Where(kv => now - kv.Value > Debounce).Select(kv => kv.Key).ToList())
                 {
                     lastSeen.Remove(due);
-                    _ = ScanOneAsync(due);
+                    if (policy.IsExcluded(due) || !File.Exists(due)) continue;
+                    await slots.WaitAsync(ct).ConfigureAwait(false);
+                    running.Add(Task.Run(async () =>
+                    {
+                        try { await _scanFile(due, ct).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex) { DebugLog.Write("RealTime", $"scan failed for {due}: {ex.Message}"); }
+                        finally { slots.Release(); }
+                    }, CancellationToken.None));
                 }
-
-                await Task.Delay(200).ConfigureAwait(false);
+                running.RemoveAll(t => t.IsCompleted);
+                await Task.Delay(250, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            catch
+            catch (Exception ex)
             {
-                await Task.Delay(500).ConfigureAwait(false);
+                DebugLog.Write("RealTime", "guard loop error: " + ex.Message);
+                try { await Task.Delay(1000, ct).ConfigureAwait(false); } catch { break; }
             }
         }
+        try { await Task.WhenAll(running).ConfigureAwait(false); } catch { }
     }
 
-    private async Task ScanOneAsync(string path)
-    {
-        await _scanSlots.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (File.Exists(path))
-                await _scanner.ScanFileAsync(path, _opts, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch
-        {
-            // single file failure must not stop the guard
-        }
-        finally
-        {
-            _scanSlots.Release();
-        }
-    }
-
-    public void Dispose()
-    {
-        Stop();
-        _cts.Dispose();
-        _scanSlots.Dispose();
-        _queue.Writer.TryComplete();
-    }
+    public void Dispose() => Stop();
 }
