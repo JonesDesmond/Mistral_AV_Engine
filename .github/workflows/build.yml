@@ -26,9 +26,10 @@ jobs:
       - name: Test
         run: dotnet test tests/AegisAV.Tests -c Release --no-build
 
-  # Tagging a release (e.g. v2.0.0) builds the installer and attaches it to a GitHub release.
+  # Every push to main builds the installer (downloadable from the run's "Artifacts");
+  # pushing a tag like v2.1.0 also publishes it as a GitHub release.
   installer:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: windows-latest
     permissions:
@@ -45,7 +46,9 @@ jobs:
 
       - name: Build installer
         shell: pwsh
-        run: ./installer/build-installer.ps1 -Version ("${{ github.ref_name }}".TrimStart('v')) -ClamAvSha256 "${{ vars.CLAMAV_SHA256 }}"
+        run: |
+          $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart('v') } else { "" }
+          ./installer/build-installer.ps1 -Version $version
 
       - uses: actions/upload-artifact@v4
         with:
@@ -53,5 +56,10 @@ jobs:
           path: out/installer/*.exe
 
       - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
+          name: AegisAV ${{ github.ref_name }}
+          body: |
+            Download **AegisAV-Setup-*.exe** below and run it. It installs AegisAV, the ClamAV engine and the background protection service.
+            The first start downloads the virus definitions (about 200 MB).
           files: out/installer/*.exe

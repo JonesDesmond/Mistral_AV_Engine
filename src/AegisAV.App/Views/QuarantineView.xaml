@@ -4,20 +4,33 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:AegisAV.App.ViewModels"
              x:Name="Root">
-    <ScrollViewer Style="{StaticResource PageScroller}">
-        <StackPanel MaxWidth="980">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="32,20,32,0">
             <Grid>
                 <StackPanel>
                     <TextBlock Text="Quarantine" Style="{StaticResource PageTitle}" />
                     <TextBlock Text="{Binding Summary}" Style="{StaticResource PageSubtitle}" />
                 </StackPanel>
-                <ui:Button Content="Delete all" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteAllCommand}"
-                           HorizontalAlignment="Right" VerticalAlignment="Top"
-                           Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                    <ui:Button Content="Restore all" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding RestoreAllCommand}" Margin="0,0,8,0"
+                               ToolTip="Put every quarantined file back where it was (useful after false alarms)" />
+                    <ui:Button Content="Delete all" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteAllCommand}" />
+                </StackPanel>
             </Grid>
-
-            <!-- empty state -->
-            <Border Style="{StaticResource CardBorder}" Padding="40" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+            <ui:ProgressRing IsIndeterminate="True" Width="32" Height="32" HorizontalAlignment="Left" Margin="0,8"
+                             Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+            <Border Style="{StaticResource CardBorder}" Padding="40">
+                <Border.Visibility>
+                    <MultiBinding Converter="{StaticResource EmptyStateVis}">
+                        <Binding Path="IsEmpty" />
+                        <Binding Path="IsLoading" />
+                    </MultiBinding>
+                </Border.Visibility>
                 <StackPanel HorizontalAlignment="Center">
                     <ui:SymbolIcon Symbol="BoxMultiple24" FontSize="48" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                     <TextBlock Text="Quarantine is empty" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"
@@ -26,45 +39,45 @@
                                Style="{StaticResource Secondary}" TextAlignment="Center" MaxWidth="420" />
                 </StackPanel>
             </Border>
-
-            <ItemsControl ItemsSource="{Binding Items}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:QuarantineItemViewModel}">
-                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ui:SymbolIcon Symbol="BoxMultiple24" FontSize="26" VerticalAlignment="Top" Margin="0,2,14,0"
-                                               Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{Binding FileName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                    <TextBlock Text="{Binding Folder}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                    <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap">
-                                        <Run Text="{Binding ThreatName, Mode=OneWay}" FontWeight="SemiBold" />
-                                        <Run Text=" · " /><Run Text="{Binding When, Mode=OneWay}" />
-                                        <Run Text=" · " /><Run Text="{Binding Size, Mode=OneWay}" />
-                                    </TextBlock>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:Button Content="Restore" Icon="{ui:SymbolIcon ArrowUndo24}" Margin="0,0,8,0"
-                                               Command="{Binding DataContext.RestoreCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                               ToolTip="Put the file back where it was" />
-                                    <ui:Button Content="Restore to..." Margin="0,0,8,0"
-                                               Command="{Binding DataContext.RestoreToCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                               ToolTip="Restore the file into a folder you choose" />
-                                    <ui:Button Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent"
-                                               Command="{Binding DataContext.DeleteCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                               ToolTip="Delete permanently" AutomationProperties.Name="Delete permanently" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
         </StackPanel>
-    </ScrollViewer>
+
+        <ItemsControl Grid.Row="1" Style="{StaticResource VirtualList}" ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:QuarantineItemViewModel}">
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Symbol="BoxMultiple24" FontSize="26" VerticalAlignment="Top" Margin="0,2,14,0"
+                                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding FileName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Text="{Binding Folder}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap">
+                                    <Run Text="{Binding ThreatName, Mode=OneWay}" FontWeight="SemiBold" />
+                                    <Run Text=" · " /><Run Text="{Binding When, Mode=OneWay}" />
+                                    <Run Text=" · " /><Run Text="{Binding Size, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:Button Content="Restore" Icon="{ui:SymbolIcon ArrowUndo24}" Margin="0,0,8,0"
+                                           Command="{Binding DataContext.RestoreCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                           ToolTip="Put the file back where it was" />
+                                <ui:Button Content="Restore to..." Margin="0,0,8,0"
+                                           Command="{Binding DataContext.RestoreToCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                           ToolTip="Restore the file into a folder you choose" />
+                                <ui:Button Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent"
+                                           Command="{Binding DataContext.DeleteCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                           ToolTip="Delete permanently" AutomationProperties.Name="Delete permanently" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
 </UserControl>

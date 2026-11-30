@@ -285,7 +285,7 @@ public sealed class AppHost : IDisposable
         _localScheduler?.Dispose();
         _localProtector?.Dispose();
         Service.Dispose();
-        try { Engine.StopAsync().Wait(TimeSpan.FromSeconds(6)); } catch { }
+        try { Engine.StopAsync().Wait(TimeSpan.FromSeconds(4)); } catch { }
         Engine.Dispose();
         Yara.Dispose();
         _cts.Dispose();

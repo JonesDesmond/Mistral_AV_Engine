@@ -77,7 +77,7 @@ Filename: "{app}\AegisAV.exe"; Description: "Open AegisAV"; Flags: nowait postin
 [UninstallRun]
 Filename: "{sys}\sc.exe"; Parameters: "stop AegisAV"; Flags: runhidden waituntilterminated; RunOnceId: "StopService"
 Filename: "{sys}\sc.exe"; Parameters: "delete AegisAV"; Flags: runhidden waituntilterminated; RunOnceId: "DeleteService"
-Filename: "{app}\AegisAV.exe"; Parameters: "--cleanup"; Flags: runhidden waituntilterminated runasoriginaluser; RunOnceId: "UserCleanup"
+Filename: "{app}\AegisAV.exe"; Parameters: "--cleanup"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "UserCleanup"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\clamav"

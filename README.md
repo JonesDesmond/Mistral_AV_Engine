@@ -76,11 +76,11 @@ Without the service, the app hosts `clamd` itself and runs real-time protection 
 
 ```powershell
 choco install innosetup        # once
-.\installer\build-installer.ps1 -ClamAvSha256 <hash from clamav.net>
+.\installer\build-installer.ps1
 ```
 
-The script publishes self-contained builds (no .NET install needed on users' PCs), downloads the official ClamAV Windows package (verifying its SHA-256 when you pass it) and the Microsoft VC++ runtime (Authenticode-checked), and produces `out\installer\AegisAV-Setup-<version>.exe`.
-Pushing a tag like `v2.0.0` makes CI build the installer and attach it to a GitHub release (set the repository variable `CLAMAV_SHA256`).
+The script publishes self-contained builds (no .NET install needed on users' PCs), downloads the official ClamAV Windows package from ClamAV's GitHub releases (rejecting it unless its SHA-256 matches the pinned value) and the Microsoft VC++ runtime (Authenticode-checked), and produces `out\installer\AegisAV-Setup-<version>.exe`.
+Every push to `main` builds the installer in CI (see the run's *Artifacts*); pushing a tag like `v2.1.0` also attaches it to a GitHub release.
 
 ### Other SDK versions
 

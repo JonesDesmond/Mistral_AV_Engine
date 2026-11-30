@@ -11,15 +11,26 @@ public sealed class HistoryViewModel : ObservableObject, IPageViewModel
     private readonly MainViewModel _main;
     private readonly List<ThreatItemViewModel> _all = new();
     private string _filter = string.Empty;
+    private bool _isLoading;
+    private int _loadVersion;
 
     public HistoryViewModel(MainViewModel main)
     {
         _main = main;
         ClearCommand = new AsyncRelayCommand(ClearAsync);
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
     }
 
-    public ObservableCollection<ThreatItemViewModel> Items { get; } = new();
+    private ObservableCollection<ThreatItemViewModel> _items = new();
+
+    public ObservableCollection<ThreatItemViewModel> Items
+    {
+        get => _items;
+        private set
+        {
+            if (SetProperty(ref _items, value)) OnPropertyChanged(nameof(IsEmpty));
+        }
+    }
+
     public bool IsEmpty => Items.Count == 0;
     public IAsyncRelayCommand ClearCommand { get; }
 
@@ -32,20 +43,37 @@ public sealed class HistoryViewModel : ObservableObject, IPageViewModel
         }
     }
 
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set => SetProperty(ref _isLoading, value);
+    }
+
     public void OnNavigatedTo() => Reload();
 
-    public void Reload()
+    /// <summary>Reads the most recent detections in the background (never blocks the window).</summary>
+    public void Reload() => _ = ReloadAsync();
+
+    private async Task ReloadAsync()
     {
+        int version = Interlocked.Increment(ref _loadVersion);
+        if (_all.Count == 0) IsLoading = true;
         try
         {
+            var log = _main.Host.Log;
+            var rows = await Task.Run(() => log.Recent(300));
+            if (version != _loadVersion) return;
             _all.Clear();
-            foreach (var t in _main.Host.Log.Recent(500))
-                _all.Add(_main.GetItem(t));
+            foreach (var t in rows) _all.Add(_main.GetItem(t));
             ApplyFilter();
         }
         catch (Exception ex)
         {
             DebugLog.Error("UI", "history load", ex);
+        }
+        finally
+        {
+            if (version == _loadVersion) IsLoading = false;
         }
     }
 
@@ -59,14 +87,10 @@ public sealed class HistoryViewModel : ObservableObject, IPageViewModel
     private void ApplyFilter()
     {
         var f = Filter.Trim();
-        Items.Clear();
-        foreach (var i in _all)
-        {
-            if (f.Length == 0 ||
-                i.FullPath.Contains(f, StringComparison.OrdinalIgnoreCase) ||
-                i.ThreatName.Contains(f, StringComparison.OrdinalIgnoreCase))
-                Items.Add(i);
-        }
+        var matches = _all.Where(i => f.Length == 0 ||
+                                      i.FullPath.Contains(f, StringComparison.OrdinalIgnoreCase) ||
+                                      i.ThreatName.Contains(f, StringComparison.OrdinalIgnoreCase));
+        Items = new ObservableCollection<ThreatItemViewModel>(matches);
     }
 
     private async Task ClearAsync()
@@ -74,7 +98,8 @@ public sealed class HistoryViewModel : ObservableObject, IPageViewModel
         bool ok = await Dialogs.ConfirmAsync("Clear history?",
             "The list of past detections will be cleared. Quarantined files and items that still need your decision are kept.", "Clear history");
         if (!ok) return;
-        _main.Host.Log.Clear();
+        var log = _main.Host.Log;
+        await Task.Run(log.Clear);
         Reload();
     }
 }

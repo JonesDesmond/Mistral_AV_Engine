@@ -53,7 +53,7 @@ public sealed class MaintenanceScheduler : IDisposable
     public void Stop()
     {
         try { _cts?.Cancel(); } catch { }
-        try { _loop?.Wait(TimeSpan.FromSeconds(5)); } catch { }
+        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch { }
         _cts?.Dispose();
         _cts = null;
         _loop = null;

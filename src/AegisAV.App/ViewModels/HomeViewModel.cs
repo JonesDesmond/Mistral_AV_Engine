@@ -105,13 +105,13 @@ public sealed class HomeViewModel : ObservableObject, IPageViewModel
     public bool HasAppUpdate => AppRelease != null;
     public string AppUpdateText => AppRelease == null ? string.Empty : $"AegisAV {AppRelease.Version} is available. You have {AppHost.Version}.";
 
-    public void OnNavigatedTo() => Refresh();
+    public void OnNavigatedTo() => _main.RefreshStatus();
 
-    public void Refresh()
+    public void Refresh(StatusSnapshot snapshot)
     {
         var host = _main.Host;
-        var state = StateStore.Read();
-        var defs = host.Definitions;
+        var state = snapshot.State;
+        var defs = snapshot.Definitions;
 
         LastScanText = state.LastScanUtc is { } t
             ? $"{Friendly.Ago(t)} ({state.LastScanMode?.ToString() ?? "Quick"} scan, " +

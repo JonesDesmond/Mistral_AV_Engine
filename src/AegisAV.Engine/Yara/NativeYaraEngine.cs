@@ -24,7 +24,8 @@ public sealed class NativeYaraEngine : IYaraEngine, IDisposable
     private const int CallbackMsgRuleMatching = 1;
     private const int MaxScanBytes = 256 * 1024 * 1024;
 
-    private delegate int YaraScanCallback(int message, IntPtr messageData, IntPtr userData);
+    // YARA 4.x: int callback(YR_SCAN_CONTEXT* context, int message, void* message_data, void* user_data)
+    private delegate int YaraScanCallback(IntPtr context, int message, IntPtr messageData, IntPtr userData);
 
     [DllImport("libyara", CallingConvention = CallingConvention.Cdecl)]
     private static extern int yr_initialize();
@@ -169,7 +170,7 @@ public sealed class NativeYaraEngine : IYaraEngine, IDisposable
         }
     }
 
-    private int OnMatch(int message, IntPtr messageData, IntPtr userData)
+    private static int OnMatch(IntPtr context, int message, IntPtr messageData, IntPtr userData)
     {
         if (message == CallbackMsgRuleMatching && messageData != IntPtr.Zero)
         {

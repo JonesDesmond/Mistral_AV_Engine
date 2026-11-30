@@ -1,7 +1,8 @@
 <UserControl x:Class="AegisAV.App.Views.ScanView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:AegisAV.App.Controls">
     <ScrollViewer Style="{StaticResource PageScroller}">
         <Grid MaxWidth="980">
 
@@ -11,32 +12,14 @@
                 <TextBlock Text="Choose what you want AegisAV to check. You can keep using your PC while it scans."
                            Style="{StaticResource PageSubtitle}" />
                 <UniformGrid Columns="2" Margin="0,0,-12,0">
-                    <ui:CardAction Style="{StaticResource TileButton}" Command="{Binding QuickScanCommand}" Icon="{ui:SymbolIcon ShieldTask24}">
-                        <StackPanel>
-                            <TextBlock Text="Quick scan (recommended)" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="The places malware usually hides: running programs, startup items, Downloads, Desktop and temporary files."
-                                       Style="{StaticResource Secondary}" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </ui:CardAction>
-                    <ui:CardAction Style="{StaticResource TileButton}" Command="{Binding FullScanCommand}" Icon="{ui:SymbolIcon Laptop24}">
-                        <StackPanel>
-                            <TextBlock Text="Full scan" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="Every file on every drive, including inside ZIP and other archives. Takes a while."
-                                       Style="{StaticResource Secondary}" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </ui:CardAction>
-                    <ui:CardAction Style="{StaticResource TileButton}" Command="{Binding ScanFolderCommand}" Icon="{ui:SymbolIcon FolderSearch24}">
-                        <StackPanel>
-                            <TextBlock Text="Scan a folder or drive" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="For example a USB stick or a folder you downloaded." Style="{StaticResource Secondary}" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </ui:CardAction>
-                    <ui:CardAction Style="{StaticResource TileButton}" Command="{Binding ScanFilesCommand}" Icon="{ui:SymbolIcon DocumentSearch24}">
-                        <StackPanel>
-                            <TextBlock Text="Scan files" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            <TextBlock Text="Check one or more files before you open them." Style="{StaticResource Secondary}" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </ui:CardAction>
+                    <controls:Tile Symbol="ShieldTask24" IsPrimary="True" Title="Quick scan (recommended)" Command="{Binding QuickScanCommand}"
+                                   Description="The places malware usually hides: running programs, startup items, Downloads, Desktop and temporary files." />
+                    <controls:Tile Symbol="Laptop24" Title="Full scan" Command="{Binding FullScanCommand}"
+                                   Description="Every file on every drive, including inside ZIP and other archives. Takes a while." />
+                    <controls:Tile Symbol="UsbStick24" Title="Scan a folder or drive" Command="{Binding ScanFolderCommand}"
+                                   Description="For example a USB stick or a folder you downloaded." />
+                    <controls:Tile Symbol="DocumentSearch24" Title="Scan files" Command="{Binding ScanFilesCommand}"
+                                   Description="Check one or more files before you open them." />
                 </UniformGrid>
                 <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
                            Text="Tip: you can also right-click any file or folder in File Explorer and choose &quot;Scan with AegisAV&quot; (turn this on in Settings)." />
@@ -76,24 +59,14 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:SymbolIcon FontSize="44" VerticalAlignment="Center" Filled="True">
-                            <ui:SymbolIcon.Style>
-                                <Style TargetType="ui:SymbolIcon">
-                                    <Setter Property="Symbol" Value="ShieldCheckmark24" />
-                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ResultHasThreats}" Value="True">
-                                            <Setter Property="Symbol" Value="ShieldError24" />
-                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding HasError}" Value="True">
-                                            <Setter Property="Symbol" Value="Warning24" />
-                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ui:SymbolIcon.Style>
-                        </ui:SymbolIcon>
+                        <Grid VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="ShieldCheckmark24" Filled="True" FontSize="44" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                           Visibility="{Binding ResultTone, Converter={StaticResource EqualsToVis}, ConverterParameter=Good}" />
+                            <ui:SymbolIcon Symbol="ShieldError24" Filled="True" FontSize="44" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                           Visibility="{Binding ResultTone, Converter={StaticResource EqualsToVis}, ConverterParameter=Danger}" />
+                            <ui:SymbolIcon Symbol="Warning24" Filled="True" FontSize="44" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                           Visibility="{Binding ResultTone, Converter={StaticResource EqualsToVis}, ConverterParameter=Warning}" />
+                        </Grid>
                         <StackPanel Grid.Column="1" Margin="20,0,16,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding ResultTitle}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" />

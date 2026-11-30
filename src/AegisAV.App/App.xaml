@@ -4,6 +4,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:app="clr-namespace:AegisAV.App"
              xmlns:vm="clr-namespace:AegisAV.App.ViewModels"
+             xmlns:controls="clr-namespace:AegisAV.App.Controls"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
@@ -14,6 +15,8 @@
 
             <app:BoolToVisibilityConverter x:Key="BoolToVis" />
             <app:HasValueToVisibilityConverter x:Key="HasValueToVis" />
+            <app:EqualsToVisibilityConverter x:Key="EqualsToVis" />
+            <app:EmptyStateVisibilityConverter x:Key="EmptyStateVis" />
 
             <!-- typography -->
             <Style x:Key="PageTitle" TargetType="TextBlock">
@@ -133,13 +136,136 @@
                 </DataTemplate.Triggers>
             </DataTemplate>
 
-            <!-- big clickable tile (scan choices) -->
-            <Style x:Key="TileButton" TargetType="ui:CardAction">
+            <!-- big clickable action card: always recognisable as a button -->
+            <Style x:Key="{x:Type controls:Tile}" TargetType="controls:Tile">
+                <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Margin" Value="0,0,12,12" />
-                <Setter Property="Padding" Value="18" />
-                <Setter Property="IsChevronVisible" Value="False" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
-                <Setter Property="VerticalContentAlignment" Value="Top" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="controls:Tile">
+                            <Border x:Name="Card" CornerRadius="10" BorderThickness="1" Padding="20,18" SnapsToDevicePixels="True"
+                                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="48" Height="48" VerticalAlignment="Top">
+                                        <Border x:Name="IconBg" CornerRadius="24" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.14" />
+                                        <ui:SymbolIcon x:Name="IconGlyph" Symbol="{TemplateBinding Symbol}" FontSize="24"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Margin="16,2,12,0">
+                                        <TextBlock Text="{TemplateBinding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="{TemplateBinding Description}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ui:SymbolIcon x:Name="Chevron" Grid.Column="2" Symbol="ChevronRight24" FontSize="18" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsPrimary" Value="True">
+                                    <Setter TargetName="IconBg" Property="Opacity" Value="1" />
+                                    <Setter TargetName="IconGlyph" Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <Setter TargetName="Card" Property="BorderThickness" Value="2" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- status icon that follows MainViewModel.Level (no styles on WPF-UI controls: they would replace its look) -->
+            <DataTemplate x:Key="StatusIconTemplate" DataType="{x:Type vm:MainViewModel}">
+                <Grid Width="64" Height="64">
+                    <Border x:Name="Circle" CornerRadius="32" Background="{DynamicResource SystemFillColorSuccessBrush}" />
+                    <ui:SymbolIcon x:Name="Glyph" Symbol="ShieldCheckmark24" Filled="True" FontSize="34" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <ui:ProgressRing x:Name="Ring" IsIndeterminate="True" Width="64" Height="64" Visibility="Collapsed" />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Warning}">
+                        <Setter TargetName="Circle" Property="Background" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                        <Setter TargetName="Glyph" Property="Symbol" Value="Warning24" />
+                        <Setter TargetName="Glyph" Property="Foreground" Value="Black" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Danger}">
+                        <Setter TargetName="Circle" Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                        <Setter TargetName="Glyph" Property="Symbol" Value="ShieldError24" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Busy}">
+                        <Setter TargetName="Circle" Property="Background" Value="Transparent" />
+                        <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- small status icon for the navigation pane -->
+            <DataTemplate x:Key="MiniStatusIconTemplate" DataType="{x:Type vm:MainViewModel}">
+                <ui:SymbolIcon x:Name="Glyph" Symbol="ShieldCheckmark24" Filled="True" FontSize="22"
+                               Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Warning}">
+                        <Setter TargetName="Glyph" Property="Symbol" Value="Warning24" />
+                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Danger}">
+                        <Setter TargetName="Glyph" Property="Symbol" Value="ShieldError24" />
+                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Busy}">
+                        <Setter TargetName="Glyph" Property="Symbol" Value="ArrowSync24" />
+                        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- vertical list that only creates the cards that are visible (fast with hundreds of items) -->
+            <Style x:Key="VirtualList" TargetType="ItemsControl">
+                <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+                <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+                <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+                <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+                <Setter Property="ItemsPanel">
+                    <Setter.Value>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto" Padding="32,0,32,24">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </ResourceDictionary>
     </Application.Resources>

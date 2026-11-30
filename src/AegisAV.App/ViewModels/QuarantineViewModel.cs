@@ -24,6 +24,8 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
 {
     private readonly MainViewModel _main;
     private bool _busy;
+    private bool _isLoading;
+    private int _loadVersion;
 
     public QuarantineViewModel(MainViewModel main)
     {
@@ -32,11 +34,13 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         RestoreToCommand = new AsyncRelayCommand<QuarantineItemViewModel>(i => RestoreAsync(i, pickFolder: true), _ => !_busy);
         DeleteCommand = new AsyncRelayCommand<QuarantineItemViewModel>(DeleteAsync, _ => !_busy);
         DeleteAllCommand = new AsyncRelayCommand(DeleteAllAsync, () => !_busy && Items.Count > 0);
+        RestoreAllCommand = new AsyncRelayCommand(RestoreAllAsync, () => !_busy && Items.Count > 0);
         Items.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(Summary));
             DeleteAllCommand.NotifyCanExecuteChanged();
+            RestoreAllCommand.NotifyCanExecuteChanged();
         };
         main.Host.Quarantine.Changed += () => Friendly.OnUi(Refresh);
         Refresh();
@@ -52,14 +56,28 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
     public IAsyncRelayCommand<QuarantineItemViewModel> RestoreToCommand { get; }
     public IAsyncRelayCommand<QuarantineItemViewModel> DeleteCommand { get; }
     public IAsyncRelayCommand DeleteAllCommand { get; }
+    public IAsyncRelayCommand RestoreAllCommand { get; }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set => SetProperty(ref _isLoading, value);
+    }
 
     public void OnNavigatedTo() => Refresh();
 
-    public void Refresh()
+    /// <summary>Reloads the list from the database in the background (never blocks the window).</summary>
+    public void Refresh() => _ = RefreshAsync();
+
+    private async Task RefreshAsync()
     {
+        int version = Interlocked.Increment(ref _loadVersion);
+        if (Items.Count == 0) IsLoading = true;
         try
         {
-            var records = _main.Host.Quarantine.List();
+            var quarantine = _main.Host.Quarantine;
+            var records = await Task.Run(() => quarantine.List());
+            if (version != _loadVersion) return; // a newer refresh is on its way
             Items.Clear();
             foreach (var r in records) Items.Add(new QuarantineItemViewModel(r));
             // the nav items are created after the pages, so this can run before they exist
@@ -68,6 +86,10 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         catch (Exception ex)
         {
             DebugLog.Error("UI", "quarantine list", ex);
+        }
+        finally
+        {
+            if (version == _loadVersion) IsLoading = false;
         }
     }
 
@@ -78,6 +100,7 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         RestoreToCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         DeleteAllCommand.NotifyCanExecuteChanged();
+        RestoreAllCommand.NotifyCanExecuteChanged();
     }
 
     private async Task RestoreAsync(QuarantineItemViewModel? item, bool pickFolder)
@@ -128,7 +151,8 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         SetBusy(true);
         try
         {
-            await _main.Host.Quarantine.DeletePermanentlyAsync(item.Record.Id);
+            var q = _main.Host.Quarantine;
+            await Task.Run(() => q.DeletePermanentlyAsync(item.Record.Id));
         }
         catch (Exception ex)
         {
@@ -141,6 +165,44 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         }
     }
 
+    /// <summary>Puts every file back (e.g. after false alarms from AegisAV 1.x) and marks them safe.</summary>
+    private async Task RestoreAllAsync()
+    {
+        bool ok = await Dialogs.ConfirmAsync("Restore all files?",
+            $"All {Friendly.Plural(Items.Count, "quarantined file")} will be put back where they were and marked as safe.\n\n" +
+            "Only do this if you are sure they are false alarms (for example, files quarantined by the old AegisAV 1.x).",
+            "Restore all");
+        if (!ok) return;
+        SetBusy(true);
+        int restored = 0, failed = 0;
+        try
+        {
+            var host = _main.Host;
+            foreach (var item in Items.ToList())
+            {
+                try
+                {
+                    await Task.Run(() => host.Quarantine.RestoreAsync(item.Record.Id));
+                    if (!string.IsNullOrEmpty(item.Record.Sha256))
+                        host.Allow.AddHash(item.Record.Sha256, $"{item.FileName} ({item.ThreatName})");
+                    restored++;
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    DebugLog.Error("Quarantine", "restore all: " + item.Record.OriginalPath, ex);
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+            Refresh();
+        }
+        await Dialogs.InfoAsync("Restore finished",
+            failed == 0 ? $"{Friendly.Plural(restored, "file")} restored." : $"{Friendly.Plural(restored, "file")} restored, {failed} could not be restored (details in the debug log).");
+    }
+
     private async Task DeleteAllAsync()
     {
         bool ok = await Dialogs.ConfirmAsync("Empty the quarantine?",
@@ -149,8 +211,12 @@ public sealed class QuarantineViewModel : ObservableObject, IPageViewModel
         SetBusy(true);
         try
         {
-            foreach (var item in Items.ToList())
-                await _main.Host.Quarantine.DeletePermanentlyAsync(item.Record.Id);
+            var q = _main.Host.Quarantine;
+            var ids = Items.Select(i => i.Record.Id).ToList();
+            await Task.Run(async () =>
+            {
+                foreach (var id in ids) await q.DeletePermanentlyAsync(id);
+            });
         }
         catch (Exception ex)
         {

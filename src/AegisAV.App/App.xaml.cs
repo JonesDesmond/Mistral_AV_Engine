@@ -158,8 +158,38 @@ public partial class App : Application
         }
     }
 
-    private void ExitApp()
+    private bool _exiting;
+
+    /// <summary>
+    /// Exit without freezing: the window and tray icon disappear at once, then the engine,
+    /// real-time guard and scheduler are stopped in the background with a time limit.
+    /// </summary>
+    private async void ExitApp()
     {
+        if (_exiting) return;
+        _exiting = true;
+        DebugLog.Write("App", "exit requested");
+        _window?.Hide();
+        _tray?.Dispose();
+        _tray = null;
+
+        var host = _host;
+        _host = null;
+        if (host != null)
+        {
+            try
+            {
+                await Task.Run(host.Dispose).WaitAsync(TimeSpan.FromSeconds(8));
+            }
+            catch (TimeoutException)
+            {
+                DebugLog.Write("App", "cleanup took too long; exiting anyway (clamd is ended by its job object)");
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("App", "cleanup", ex);
+            }
+        }
         _window?.CloseForReal();
         Shutdown();
     }

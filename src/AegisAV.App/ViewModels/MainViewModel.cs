@@ -211,10 +211,39 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Short text for the tray icon tooltip.</summary>
     public string TrayText => $"AegisAV - {StatusTitle}";
 
+    private int _refreshQueued;
+
+    /// <summary>
+    /// Recomputes the overall status. Safe to call often: calls are coalesced, and the file
+    /// reads (definitions headers, state.json, engine location) happen off the UI thread.
+    /// </summary>
     public void RefreshStatus()
     {
-        var defs = Host.Definitions;
-        var state = StateStore.Read();
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
+        _ = RefreshStatusAsync();
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            await Task.Delay(150); // let bursts of events settle
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            var host = Host;
+            var snapshot = await Task.Run(() => new StatusSnapshot(host.Definitions, StateStore.Read(), host.Engine.Install?.Directory));
+            ApplyStatus(snapshot);
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            AegisAV.Shared.DebugLog.Error("UI", "status refresh", ex);
+        }
+    }
+
+    private void ApplyStatus(StatusSnapshot snapshot)
+    {
+        var defs = snapshot.Definitions;
+        var state = snapshot.State;
         var engine = Host.EngineState;
         int pending = Attention.Count;
         bool defsOld = !defs.Present || (defs.NewestBuildUtc is { } built && DateTime.UtcNow - built > TimeSpan.FromDays(3));
@@ -295,8 +324,8 @@ public sealed class MainViewModel : ObservableObject
         _fixAction = fix;
         FixText = fixText;
         OnPropertyChanged(nameof(TrayText));
-        Home.Refresh();
-        Settings.RefreshEngineInfo();
+        Home.Refresh(snapshot);
+        Settings.RefreshEngineInfo(snapshot.ClamAvDirectory);
         StatusRefreshed?.Invoke();
     }
 
@@ -305,6 +334,9 @@ public sealed class MainViewModel : ObservableObject
     public void RequestNotification(string title, string message, bool warning) =>
         NotificationRequested?.Invoke(title, message, warning);
 }
+
+/// <summary>Everything the status display needs, gathered in one background read.</summary>
+public sealed record StatusSnapshot(DefinitionsInfo Definitions, AppState State, string? ClamAvDirectory);
 
 /// <summary>Pages that want to refresh when shown.</summary>
 public interface IPageViewModel

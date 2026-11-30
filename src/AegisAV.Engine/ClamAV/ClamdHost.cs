@@ -199,7 +199,7 @@ public sealed class ClamdHost : IDisposable
         await Client.ShutdownAsync().ConfigureAwait(false);
         try
         {
-            if (_process != null && !_process.WaitForExit(5000)) _process.Kill();
+            if (_process != null && !_process.WaitForExit(2500)) _process.Kill();
         }
         catch { }
         StopOwnedProcess();

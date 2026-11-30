@@ -9,9 +9,6 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
-        <Style TargetType="ui:CardControl">
-            <Setter Property="Margin" Value="0,0,0,4" />
-        </Style>
     </UserControl.Resources>
     <ScrollViewer Style="{StaticResource PageScroller}">
         <StackPanel MaxWidth="980">
@@ -23,7 +20,7 @@
 
             <!-- protection -->
             <TextBlock Text="Protection" Style="{StaticResource SectionHeader}" Margin="0,0,0,10" />
-            <ui:CardControl Icon="{ui:SymbolIcon Shield24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Shield24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Real-time protection" Style="{StaticResource RowTitle}" />
@@ -32,7 +29,7 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding RealTimeProtection}" AutomationProperties.Name="Real-time protection" />
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon ShieldQuestion24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ShieldQuestion24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="When a threat is found" Style="{StaticResource RowTitle}" />
@@ -41,7 +38,7 @@
                 </ui:CardControl.Header>
                 <ComboBox ItemsSource="{Binding ThreatActionOptions}" SelectedIndex="{Binding ThreatActionIndex}" MinWidth="260" />
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon AppsList24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AppsList24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Detect potentially unwanted apps" Style="{StaticResource RowTitle}" />
@@ -53,7 +50,7 @@
 
             <!-- updates & schedule -->
             <TextBlock Text="Updates and schedule" Style="{StaticResource SectionHeader}" />
-            <ui:CardControl Icon="{ui:SymbolIcon ArrowSync24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowSync24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Update virus definitions automatically" Style="{StaticResource RowTitle}" />
@@ -62,7 +59,7 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding AutoUpdate}" />
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon CalendarClock24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon CalendarClock24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Weekly Quick scan" Style="{StaticResource RowTitle}" />
@@ -77,7 +74,7 @@
                     <ui:ToggleSwitch IsChecked="{Binding ScheduledScanEnabled}" />
                 </StackPanel>
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon ArrowDownload24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowDownload24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Tell me when a new version of AegisAV is available" Style="{StaticResource RowTitle}" />
@@ -92,13 +89,13 @@
 
             <!-- appearance & startup -->
             <TextBlock Text="Appearance and startup" Style="{StaticResource SectionHeader}" />
-            <ui:CardControl Icon="{ui:SymbolIcon DarkTheme24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon DarkTheme24}">
                 <ui:CardControl.Header>
                     <TextBlock Text="Theme" Style="{StaticResource RowTitle}" />
                 </ui:CardControl.Header>
                 <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedIndex="{Binding ThemeIndex}" MinWidth="180" />
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon Power24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Power24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="Start AegisAV when I sign in" Style="{StaticResource RowTitle}" />
@@ -107,7 +104,7 @@
                 </ui:CardControl.Header>
                 <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
             </ui:CardControl>
-            <ui:CardControl Icon="{ui:SymbolIcon FolderSearch24}">
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon FolderSearch24}">
                 <ui:CardControl.Header>
                     <StackPanel>
                         <TextBlock Text="&quot;Scan with AegisAV&quot; in File Explorer" Style="{StaticResource RowTitle}" />

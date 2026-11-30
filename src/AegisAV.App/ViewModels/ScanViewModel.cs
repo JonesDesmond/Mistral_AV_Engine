@@ -97,14 +97,28 @@ public sealed class ScanViewModel : ObservableObject, IPageViewModel
     public string ResultDetail { get => _resultDetail; private set => SetProperty(ref _resultDetail, value); }
     public string SkippedText { get => _skippedText; private set => SetProperty(ref _skippedText, value); }
     public bool HasSkipped => SkippedText.Length > 0;
-    public bool ResultHasThreats { get => _resultHasThreats; private set => SetProperty(ref _resultHasThreats, value); }
+    public bool ResultHasThreats
+    {
+        get => _resultHasThreats;
+        private set
+        {
+            if (SetProperty(ref _resultHasThreats, value)) OnPropertyChanged(nameof(ResultTone));
+        }
+    }
+
+    /// <summary>"Good", "Danger" or "Warning": which result icon to show.</summary>
+    public string ResultTone => HasError ? "Warning" : ResultHasThreats ? "Danger" : "Good";
 
     public string ErrorText
     {
         get => _errorText;
         private set
         {
-            if (SetProperty(ref _errorText, value)) OnPropertyChanged(nameof(HasError));
+            if (SetProperty(ref _errorText, value))
+            {
+                OnPropertyChanged(nameof(HasError));
+                OnPropertyChanged(nameof(ResultTone));
+            }
         }
     }
 

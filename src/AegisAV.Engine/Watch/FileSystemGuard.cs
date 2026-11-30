@@ -116,7 +116,7 @@ public sealed class FileSystemGuard : IDisposable
             consumer = _consumer;
             _consumer = null;
         }
-        try { consumer?.Wait(TimeSpan.FromSeconds(5)); } catch { }
+        try { consumer?.Wait(TimeSpan.FromSeconds(2)); } catch { }
         lock (_gate)
         {
             _cts?.Dispose();

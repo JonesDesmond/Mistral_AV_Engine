@@ -62,7 +62,6 @@ public sealed class SettingsViewModel : ObservableObject, IPageViewModel
 
         ReloadAllowed();
         main.Host.Allow.Changed += () => Friendly.OnUi(ReloadAllowed);
-        RefreshEngineInfo();
     }
 
     private AppSettings S => _main.Host.Settings;
@@ -70,8 +69,7 @@ public sealed class SettingsViewModel : ObservableObject, IPageViewModel
     public void OnNavigatedTo()
     {
         ReloadAllowed();
-        RefreshEngineInfo();
-        OnPropertyChanged(string.Empty);
+        OnPropertyChanged(nameof(ContextMenuInstalled));
     }
 
     // ------------------------------------------------------------------ everyday
@@ -202,12 +200,16 @@ public sealed class SettingsViewModel : ObservableObject, IPageViewModel
         Changed();
     }
 
-    private void ReloadAllowed()
+    private void ReloadAllowed() => _ = ReloadAllowedAsync();
+
+    private async Task ReloadAllowedAsync()
     {
-        Allowed.Clear();
         try
         {
-            foreach (var a in _main.Host.Allow.List()) Allowed.Add(a);
+            var allow = _main.Host.Allow;
+            var list = await Task.Run(allow.List);
+            Allowed.Clear();
+            foreach (var a in list) Allowed.Add(a);
         }
         catch (Exception ex)
         {
@@ -322,13 +324,13 @@ public sealed class SettingsViewModel : ObservableObject, IPageViewModel
     public string VersionText => $"AegisAV {AppHost.Version}";
     public string DataFolderText => DataPaths.DataDir;
 
-    public void RefreshEngineInfo()
+    /// <summary>Called with data gathered off the UI thread by <see cref="MainViewModel.RefreshStatus"/>.</summary>
+    public void RefreshEngineInfo(string? installDirectory)
     {
         var host = _main.Host;
-        var install = host.Engine.Install;
-        EngineText = install == null
+        EngineText = installDirectory == null
             ? "ClamAV engine not found."
-            : $"{host.Engine.EngineVersion ?? "ClamAV"} · {host.EngineState} · {install.Directory}";
+            : $"{host.Engine.EngineVersion ?? "ClamAV"} · {host.EngineState} · {installDirectory}";
         ServiceText = host.ServiceConnected
             ? "The AegisAV service is running: protection continues even when this window is closed."
             : "The AegisAV service is not installed or not running: protection only runs while AegisAV is open. Reinstalling AegisAV installs the service.";

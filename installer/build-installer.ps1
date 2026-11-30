@@ -15,10 +15,11 @@
 #>
 param(
     [string]$Version = "",
-    [string]$ClamAvVersion = "1.4.3",
-    # SHA-256 of clamav-<ver>.win.x64.zip. Strongly recommended: copy it from the ClamAV
-    # downloads page (or verify the .sig) so a tampered download is rejected.
-    [string]$ClamAvSha256 = "",
+    # Official ClamAV Windows build from https://github.com/Cisco-Talos/clamav/releases
+    [string]$ClamAvVersion = "1.5.5",
+    # SHA-256 of clamav-<ver>.win.x64.zip; a download that doesn't match is rejected.
+    # Update both values together when moving to a newer ClamAV.
+    [string]$ClamAvSha256 = "90169F5E551010BFBD0208B50D9B2FA8988EF396CCCBD46B0CC8CAE03E22A4A4",
     [string]$ClamAvUrl = ""
 )
 
@@ -44,7 +45,7 @@ foreach ($proj in "src\AegisAV.App\AegisAV.App.csproj", "src\AegisAV.Service\Aeg
 }
 
 # 2a. ClamAV
-if (-not $ClamAvUrl) { $ClamAvUrl = "https://www.clamav.net/downloads/production/clamav-$ClamAvVersion.win.x64.zip" }
+if (-not $ClamAvUrl) { $ClamAvUrl = "https://github.com/Cisco-Talos/clamav/releases/download/clamav-$ClamAvVersion/clamav-$ClamAvVersion.win.x64.zip" }
 $clamZip = Join-Path $downloads "clamav-$ClamAvVersion.win.x64.zip"
 if (-not (Test-Path $clamZip)) {
     Write-Host "Downloading $ClamAvUrl"
@@ -69,8 +70,10 @@ Copy-Item $src $clamDir -Recurse
 foreach ($exe in "clamd.exe", "freshclam.exe") {
     if (-not (Test-Path (Join-Path $clamDir $exe))) { throw "$exe not found in the ClamAV package" }
 }
-# sample configs are not used (AegisAV generates its own)
-Get-ChildItem $clamDir -Filter "*.conf.sample" -Recurse | Remove-Item -Force
+# keep only what's needed at run time: debug symbols, import libraries, headers and sample
+# configs (AegisAV generates its own) make up most of the 225 MB package
+Get-ChildItem $clamDir -Recurse -Include "*.pdb", "*.lib" | Remove-Item -Force
+foreach ($d in "include", "conf_examples") { $p = Join-Path $clamDir $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
 
 # 2b. Visual C++ runtime required by ClamAV
 $redist = Join-Path $out "redist"

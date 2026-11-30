@@ -3,20 +3,14 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:AegisAV.App.ViewModels"
-                 xmlns:views="clr-namespace:AegisAV.App.Views"
                  Title="AegisAV" Width="1120" Height="760" MinWidth="820" MinHeight="560"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
                  WindowCornerPreference="Round"
+                 FontFamily="Segoe UI Variable Text, Segoe UI"
                  Icon="pack://application:,,,/Assets/aegis.ico">
     <ui:FluentWindow.Resources>
-        <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ScanViewModel}"><views:ScanView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:QuarantineViewModel}"><views:QuarantineView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:HistoryViewModel}"><views:HistoryView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
-
         <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
             <Setter Property="Margin" Value="0,2" />
             <Setter Property="Cursor" Value="Hand" />
@@ -56,10 +50,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="AegisAV" CloseWindowByDoubleClickOnIcon="False">
-            <ui:TitleBar.Icon>
-                <ui:ImageIcon Source="pack://application:,,,/Assets/logo.png" />
-            </ui:TitleBar.Icon>
+        <ui:TitleBar Grid.Row="0" Title="" CloseWindowByDoubleClickOnIcon="False">
         </ui:TitleBar>
 
         <Grid Grid.Row="1">
@@ -69,7 +60,14 @@
             </Grid.ColumnDefinitions>
 
             <!-- navigation -->
-            <DockPanel Grid.Column="0" Margin="12,8,8,12" LastChildFill="False">
+            <DockPanel Grid.Column="0" Margin="12,4,8,12" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,4,0,18">
+                    <Image Source="pack://application:,,,/Assets/logo.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="AegisAV" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Antivirus · powered by ClamAV" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
                 <ListBox DockPanel.Dock="Top" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
                          ItemContainerStyle="{StaticResource NavItemStyle}" Background="Transparent" BorderThickness="0"
                          AutomationProperties.Name="Navigation" KeyboardNavigation.DirectionalNavigation="Cycle">
@@ -98,28 +96,7 @@
                 <!-- small status summary at the bottom of the navigation -->
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource CardBorder}" Padding="12">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon x:Name="MiniIcon" FontSize="20" VerticalAlignment="Center">
-                            <ui:SymbolIcon.Style>
-                                <Style TargetType="ui:SymbolIcon">
-                                    <Setter Property="Symbol" Value="ShieldCheckmark24" />
-                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Warning}">
-                                            <Setter Property="Symbol" Value="Warning24" />
-                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Danger}">
-                                            <Setter Property="Symbol" Value="ShieldError24" />
-                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Level}" Value="{x:Static vm:StatusLevel.Busy}">
-                                            <Setter Property="Symbol" Value="ArrowSync24" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ui:SymbolIcon.Style>
-                        </ui:SymbolIcon>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MiniStatusIconTemplate}" Focusable="False" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding StatusTitle}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="160"
                                    FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
@@ -129,7 +106,8 @@
             <!-- page -->
             <Border Grid.Column="1" CornerRadius="8,0,0,0" Background="{DynamicResource LayerFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0">
-                <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+                <!-- pages are created once and cached (see MainWindow.xaml.cs) so switching is instant -->
+                <ContentPresenter x:Name="PageHost" />
             </Border>
         </Grid>
     </Grid>
