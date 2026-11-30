@@ -141,6 +141,18 @@
                         <Button Style="{StaticResource ActionButton}" Content="Restore Selected..." Command="{Binding RestoreQuarantineCommand}"/>
                         <Button Style="{StaticResource ActionButton}" Content="Delete Permanently" Command="{Binding DeleteQuarantineCommand}"/>
                     </WrapPanel>
+                    <Grid DockPanel.Dock="Top" Margin="6,0,6,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/><ColumnDefinition Width="160"/><ColumnDefinition Width="330"/>
+                            <ColumnDefinition Width="90"/><ColumnDefinition Width="230"/><ColumnDefinition Width="70"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Detected (UTC)" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="1" Text="Threat" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="2" Text="Original path" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="3" Text="Size" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="4" Text="SHA-256" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="5" Text="Restored" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                    </Grid>
                     <ListView ItemsSource="{Binding QuarantineItems}" SelectedItem="{Binding SelectedQuarantine}"
                               Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" Height="480" ItemContainerStyle="{StaticResource ListRow}">
                         <ListView.ContextMenu>
@@ -153,21 +165,39 @@
                                           CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                             </ContextMenu>
                         </ListView.ContextMenu>
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="Detected (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
-                                <GridViewColumn Header="Threat" Width="160" DisplayMemberBinding="{Binding ThreatName}"/>
-                                <GridViewColumn Header="Original path" Width="330" DisplayMemberBinding="{Binding OriginalPath}"/>
-                                <GridViewColumn Header="Size" Width="90" DisplayMemberBinding="{Binding SizeBytes}"/>
-                                <GridViewColumn Header="SHA-256" Width="230" DisplayMemberBinding="{Binding Sha256}"/>
-                                <GridViewColumn Header="Restored" Width="70" DisplayMemberBinding="{Binding Restored}"/>
-                            </GridView>
-                        </ListView.View>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150"/><ColumnDefinition Width="160"/><ColumnDefinition Width="330"/>
+                                        <ColumnDefinition Width="90"/><ColumnDefinition Width="230"/><ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding ThreatName}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding OriginalPath}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding SizeBytes}"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding Sha256}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="5" Text="{Binding Restored}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
                     </ListView>
                 </DockPanel>
 
-                <ListView Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=3}"
-                          ItemsSource="{Binding History}" Height="520"
+                <StackPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=3}">
+                    <Grid Margin="6,0,6,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/><ColumnDefinition Width="180"/><ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="380"/><ColumnDefinition Width="90"/><ColumnDefinition Width="220"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Time (UTC)" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="1" Text="Threat" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="2" Text="Type" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="3" Text="Path" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="4" Text="Quarantined" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                        <TextBlock Grid.Column="5" Text="Details" Foreground="{StaticResource TextDimBrush}" FontSize="11"/>
+                    </Grid>
+                <ListView ItemsSource="{Binding History}" Height="500"
                           Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" ItemContainerStyle="{StaticResource ListRow}">
                     <ListView.ContextMenu>
                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -179,17 +209,24 @@
                                       CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                         </ContextMenu>
                     </ListView.ContextMenu>
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="Time (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
-                            <GridViewColumn Header="Threat" Width="180" DisplayMemberBinding="{Binding ThreatName}"/>
-                            <GridViewColumn Header="Type" Width="90" DisplayMemberBinding="{Binding DetectionKind}"/>
-                            <GridViewColumn Header="Path" Width="380" DisplayMemberBinding="{Binding FilePath}"/>
-                            <GridViewColumn Header="Quarantined" Width="90" DisplayMemberBinding="{Binding Quarantined}"/>
-                            <GridViewColumn Header="Details" Width="220" DisplayMemberBinding="{Binding Details}"/>
-                        </GridView>
-                    </ListView.View>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/><ColumnDefinition Width="180"/><ColumnDefinition Width="90"/>
+                                    <ColumnDefinition Width="380"/><ColumnDefinition Width="90"/><ColumnDefinition Width="220"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="1" Text="{Binding ThreatName}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="{Binding DetectionKind}"/>
+                                <TextBlock Grid.Column="3" Text="{Binding FilePath}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="4" Text="{Binding Quarantined}"/>
+                                <TextBlock Grid.Column="5" Text="{Binding Details}" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
                 </ListView>
+                </StackPanel>
 
                 <StackPanel Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=4}">
                     <Border Style="{StaticResource Card}">
