@@ -1,0 +1,26 @@
+name: build-and-test
+
+on:
+  push:
+    branches: [vibe/windows-av-app-a28b4c, main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore AegisAV.sln
+
+      - name: Build
+        run: dotnet build AegisAV.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test tests/AegisAV.Tests -c Release --no-build
