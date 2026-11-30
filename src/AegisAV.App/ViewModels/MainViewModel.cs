@@ -59,6 +59,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand OpenDataFolderCommand { get; }
     public ICommand InstallContextMenuCommand { get; }
     public ICommand RemoveContextMenuCommand { get; }
+    public ICommand OpenPathInExplorerCommand { get; }
+    public ICommand CopyPathCommand { get; }
 
     public event Action<ThreatInfo>? ThreatDetected;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -167,6 +169,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OpenDataFolderCommand = new RelayCommand(_ => OpenExplorerSelect(_controller.DataDir));
         InstallContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Install(ResolveExePath()) + " If it does not appear immediately, restart Explorer (Task Manager -> Windows Explorer -> Restart).");
         RemoveContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Uninstall());
+        OpenPathInExplorerCommand = new RelayCommand(p => OpenThreatPathInExplorer(p));
+        CopyPathCommand = new RelayCommand(p =>
+        {
+            var path = ExtractPath(p);
+            if (path != null)
+            {
+                try { WpfApplication.Current?.Clipboard.SetText(path); Log("Copied: " + path); }
+                catch (Exception ex) { DebugLog.Write("UI", "clipboard failed: " + ex.Message); }
+            }
+        });
 
         var s = _controller.Settings;
         Mirror = string.IsNullOrWhiteSpace(s.Mirror) ? CvdUpdater.DefaultMirror : s.Mirror;
@@ -331,6 +343,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _controller.SaveSettings();
         SettingsStatus = $"Saved at {DateTime.Now:HH:mm:ss}";
         DebugLog.Write("Settings", $"saved mirror={s.Mirror} maxMB={s.MaxFileSizeMB} throttle={s.ThrottleDelayMs} threads={s.MaxDegreeOfParallelism} heur={s.HeuristicRiskThreshold} quarantine={s.AutoQuarantine} yara={s.EnableYara} heurOn={s.EnableHeuristics} exclusions={s.Exclusions.Count}");
+    }
+
+    private static string? ExtractPath(object? item) => item switch
+    {
+        ThreatInfo t => t.FilePath,
+        QuarantineRecord q => q.OriginalPath,
+        _ => null
+    };
+
+    private void OpenThreatPathInExplorer(object? item)
+    {
+        var path = ExtractPath(item);
+        if (path == null) return;
+        if (File.Exists(path) || Directory.Exists(path))
+        {
+            OpenExplorerSelect(path);
+        }
+        else
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (dir != null && Directory.Exists(dir))
+                OpenExplorerSelect(dir);
+            else
+                Log("Path no longer exists: " + path);
+        }
+        DebugLog.Write("UI", "open in explorer: " + path);
     }
 
     private static string ResolveExePath()

@@ -143,6 +143,16 @@
                     </WrapPanel>
                     <ListView ItemsSource="{Binding QuarantineItems}" SelectedItem="{Binding SelectedQuarantine}"
                               Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" Height="480" ItemContainerStyle="{StaticResource ListRow}">
+                        <ListView.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="Open path in Explorer"
+                                          Command="{Binding OpenPathInExplorerCommand}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Copy path"
+                                          Command="{Binding CopyPathCommand}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Detected (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
@@ -159,6 +169,16 @@
                 <ListView Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=3}"
                           ItemsSource="{Binding History}" Height="520"
                           Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" ItemContainerStyle="{StaticResource ListRow}">
+                    <ListView.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="Open path in Explorer"
+                                      Command="{Binding OpenPathInExplorerCommand}"
+                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Copy path"
+                                      Command="{Binding CopyPathCommand}"
+                                      CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                        </ContextMenu>
+                    </ListView.ContextMenu>
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="Time (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>

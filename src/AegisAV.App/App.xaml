@@ -37,6 +37,17 @@
                 <Setter Property="Margin" Value="4"/>
                 <Setter Property="Cursor" Value="Hand"/>
             </Style>
+            <Style TargetType="ContextMenu">
+                <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource PanelLightBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="4,2"/>
+            </Style>
+            <Style TargetType="MenuItem">
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                <Setter Property="Padding" Value="10,6"/>
+            </Style>
             <Style TargetType="GridViewColumnHeader">
                 <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
                 <Setter Property="Foreground" Value="{StaticResource TextDimBrush}"/>
