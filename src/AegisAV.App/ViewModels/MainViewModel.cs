@@ -165,7 +165,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
         OpenLogCommand = new RelayCommand(_ => OpenExplorerSelect(DebugLog.LogPath));
         OpenDataFolderCommand = new RelayCommand(_ => OpenExplorerSelect(_controller.DataDir));
-        InstallContextMenuCommand = new RelayCommand(_ => { var exe = Environment.ProcessPath; ContextMenuStatus = exe == null ? "Cannot determine exe path." : ShellIntegration.Install(exe); });
+        InstallContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Install(ResolveExePath()) + " If it does not appear immediately, restart Explorer (Task Manager -> Windows Explorer -> Restart).");
         RemoveContextMenuCommand = new RelayCommand(_ => ContextMenuStatus = ShellIntegration.Uninstall());
 
         var s = _controller.Settings;
@@ -178,9 +178,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         EnableHeuristics = s.EnableHeuristics;
         EnableYara = s.EnableYara;
         ExclusionsText = string.Join(Environment.NewLine, s.Exclusions);
-        if (Environment.ProcessPath is { } exePath && ShellIntegration.IsInstalled(exePath))
+        if (ShellIntegration.IsInstalled(ResolveExePath()))
             ContextMenuStatus = "Explorer context menu is installed for this exe.";
-        DebugLog.Write("UI", "view model initialized");
+        DebugLog.Write("UI", $"view model initialized, exe={ResolveExePath()}");
 
         foreach (var t in _controller.Log.Recent(200))
             History.Add(t);
@@ -331,6 +331,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _controller.SaveSettings();
         SettingsStatus = $"Saved at {DateTime.Now:HH:mm:ss}";
         DebugLog.Write("Settings", $"saved mirror={s.Mirror} maxMB={s.MaxFileSizeMB} throttle={s.ThrottleDelayMs} threads={s.MaxDegreeOfParallelism} heur={s.HeuristicRiskThreshold} quarantine={s.AutoQuarantine} yara={s.EnableYara} heurOn={s.EnableHeuristics} exclusions={s.Exclusions.Count}");
+    }
+
+    private static string ResolveExePath()
+    {
+        // When launched via "dotnet run", Environment.ProcessPath is dotnet.exe;
+        // prefer the real apphost next to the app dll.
+        var apphost = Path.Combine(AppContext.BaseDirectory, "AegisAV.exe");
+        return File.Exists(apphost) ? apphost : (Environment.ProcessPath ?? "AegisAV.exe");
     }
 
     private static void OpenExplorerSelect(string path)

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
 using AegisAV.Shared.Models;
 
 namespace AegisAV.Updater;
@@ -46,11 +48,21 @@ public sealed class CvdUpdater
         var result = new UpdateResult { CompletedUtc = DateTime.UtcNow };
 
         var errors = new List<string>();
+        var skipped = new List<string>();
         try
         {
+            var remoteVersions = await GetRemoteVersionsAsync(ct).ConfigureAwait(false);
+
             foreach (var name in DefaultDatabases)
             {
                 var candidates = name == "daily.cvd" ? new[] { "daily.cvd", "daily.cld" } : new[] { name };
+
+                if (IsUpToDate(name, candidates, remoteVersions))
+                {
+                    skipped.Add($"{name} already up to date (v{GetLocalVersion(candidates)})");
+                    continue;
+                }
+
                 string? downloaded = null;
                 foreach (var candidate in candidates)
                 {
@@ -71,6 +83,12 @@ public sealed class CvdUpdater
                         {
                             var delay = h.RetryAfter ?? TimeSpan.FromSeconds(5 * attempt);
                             errors.Add($"{candidate} (attempt {attempt}): HTTP {(int?)h.StatusCode}, retrying in {(int)delay.TotalSeconds}s");
+                            progress?.Report(new UpdateProgress
+                            {
+                                FileName = candidate,
+                                Phase = $"Rate limited (HTTP {(int?)h.StatusCode}) - waiting {(int)delay.TotalSeconds}s",
+                                Percent = 0
+                            });
                             await Task.Delay(delay, ct).ConfigureAwait(false);
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -119,9 +137,11 @@ public sealed class CvdUpdater
                 }
             }
 
-            result.Success = result.DownloadedFiles.Any(f => f.Contains("main", StringComparison.OrdinalIgnoreCase));
+            result.Success = result.DownloadedFiles.Any(f => f.Contains("main", StringComparison.OrdinalIgnoreCase))
+                             || skipped.Any(s => s.Contains("main", StringComparison.OrdinalIgnoreCase));
             result.Message = $"Updated {result.DownloadedFiles.Count} database file(s); " +
                              $"{result.ExtractedFiles.Count} signature file(s) installed." +
+                             (skipped.Count > 0 ? " Skipped (up to date): " + string.Join(" | ", skipped) : string.Empty) +
                              (errors.Count > 0 ? " Warnings: " + string.Join(" | ", errors) : string.Empty);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -131,6 +151,57 @@ public sealed class CvdUpdater
         }
 
         return result;
+    }
+
+    /// <summary>Reads the mirror's published versions from the DNS TXT record current.cvd.clamav.net.</summary>
+    private async Task<Dictionary<string, uint>> GetRemoteVersionsAsync(CancellationToken ct)
+    {
+        var versions = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var psi = new ProcessStartInfo("nslookup", "-type=TXT current.cvd.clamav.net")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc == null) return versions;
+            var output = await proc.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
+            proc.WaitForExit(10000);
+            foreach (Match m in Regex.Matches(output, @"([A-Za-z]+)\s*[:=]\s*(\d+)"))
+            {
+                if (uint.TryParse(m.Groups[2].Value, out var v))
+                    versions[m.Groups[1].Value] = v;
+            }
+        }
+        catch
+        {
+            // DNS TXT unavailable: just download everything
+        }
+        return versions;
+    }
+
+    private uint GetLocalVersion(IEnumerable<string> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            var path = Path.Combine(_databaseDir, candidate);
+            if (File.Exists(path))
+            {
+                try { return CvdArchive.ReadHeader(path).Version; }
+                catch { }
+            }
+        }
+        return 0;
+    }
+
+    private bool IsUpToDate(string name, string[] candidates, Dictionary<string, uint> remoteVersions)
+    {
+        var key = name.Split('.')[0];
+        if (!remoteVersions.TryGetValue(key, out var remote)) return false;
+        var local = GetLocalVersion(candidates);
+        return local > 0 && local >= remote;
     }
 
     /// <summary>Downloads a single loose signature file (e.g. https://mirror/custom.hdb).</summary>

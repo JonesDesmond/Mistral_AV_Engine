@@ -45,8 +45,10 @@ public static class ShellIntegration
                 k.SetValue("", "Scan with AegisAV");
                 k.SetValue("Icon", exePath);
                 var arg = key == @"Directory\Background\shell\AegisAV" ? "%V" : "%1";
+                var command = $"\"{exePath}\" --scan \"{arg}\"";
                 using var cmd = k.CreateSubKey("command");
-                cmd?.SetValue("", $"\"{exePath}\" --scan \"{arg}\"");
+                cmd?.SetValue("", command);
+                DebugLog.Write("Shell", $"set HKCU\\Software\\Classes\\{key}\\command = {command}");
             }
             DebugLog.Write("Shell", $"context menu installed for {exePath}");
             return "Installed. On Windows 11 right-click -> 'Show more options' -> 'Scan with AegisAV'.";
