@@ -4,8 +4,8 @@
              xmlns:app="clr-namespace:AegisAV.App"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <app:IndexToVisibilityConverter x:Key="IndexToVis"/>
         <ResourceDictionary>
+            <app:IndexToVisibilityConverter x:Key="IndexToVis"/>
             <Color x:Key="BgDark">#FF12151C</Color>
             <Color x:Key="Panel">#FF1C2230</Color>
             <Color x:Key="PanelLight">#FF252D40</Color>
