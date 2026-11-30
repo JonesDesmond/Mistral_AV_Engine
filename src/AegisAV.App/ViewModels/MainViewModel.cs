@@ -175,7 +175,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var path = ExtractPath(p);
             if (path != null)
             {
-                try { WpfApplication.Current?.Clipboard.SetText(path); Log("Copied: " + path); }
+                try { System.Windows.Clipboard.SetText(path); Log("Copied: " + path); }
                 catch (Exception ex) { DebugLog.Write("UI", "clipboard failed: " + ex.Message); }
             }
         });
