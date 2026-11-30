@@ -142,7 +142,7 @@
                         <Button Style="{StaticResource ActionButton}" Content="Delete Permanently" Command="{Binding DeleteQuarantineCommand}"/>
                     </WrapPanel>
                     <ListView ItemsSource="{Binding QuarantineItems}" SelectedItem="{Binding SelectedQuarantine}"
-                              Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" Height="480">
+                              Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" Height="480" ItemContainerStyle="{StaticResource ListRow}">
                         <ListView.View>
                             <GridView>
                                 <GridViewColumn Header="Detected (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
@@ -158,7 +158,7 @@
 
                 <ListView Visibility="{Binding SelectedIndex, ElementName=Nav, Converter={StaticResource IndexToVis}, ConverterParameter=3}"
                           ItemsSource="{Binding History}" Height="520"
-                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1">
+                          Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelLightBrush}" BorderThickness="1" ItemContainerStyle="{StaticResource ListRow}">
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="Time (UTC)" Width="150" DisplayMemberBinding="{Binding DetectedAtUtc, StringFormat=yyyy-MM-dd HH:mm:ss}"/>
