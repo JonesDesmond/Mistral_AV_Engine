@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
+using AegisAV.Shared;
 using AegisAV.Shared.Models;
 
 namespace AegisAV.Updater;
@@ -81,12 +82,14 @@ public sealed class CvdUpdater
                         }
                         catch (HttpStatusException h) when (h.StatusCode == System.Net.HttpStatusCode.TooManyRequests || (int?)h.StatusCode >= 500)
                         {
-                            var delay = h.RetryAfter ?? TimeSpan.FromSeconds(5 * attempt);
-                            errors.Add($"{candidate} (attempt {attempt}): HTTP {(int?)h.StatusCode}, retrying in {(int)delay.TotalSeconds}s");
+                            var rawDelay = h.RetryAfter ?? TimeSpan.FromSeconds(5 * attempt);
+                            var delay = TimeSpan.FromSeconds(Math.Min(rawDelay.TotalSeconds, 120)); // never wait longer than 2 min per attempt
+                            var note = rawDelay.TotalSeconds > 120 ? $" (mirror asked for {(int)rawDelay.TotalSeconds}s, capped)" : "";
+                            errors.Add($"{candidate} (attempt {attempt}): HTTP {(int?)h.StatusCode}, retrying in {(int)delay.TotalSeconds}s{note}");
                             progress?.Report(new UpdateProgress
                             {
                                 FileName = candidate,
-                                Phase = $"Rate limited (HTTP {(int?)h.StatusCode}) - waiting {(int)delay.TotalSeconds}s",
+                                Phase = $"Rate limited (HTTP {(int?)h.StatusCode}) - waiting {(int)delay.TotalSeconds}s{note}",
                                 Percent = 0
                             });
                             await Task.Delay(delay, ct).ConfigureAwait(false);
@@ -169,6 +172,8 @@ public sealed class CvdUpdater
             if (proc == null) return versions;
             var output = await proc.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
             proc.WaitForExit(10000);
+            DebugLog.Write("Update", "nslookup TXT current.cvd.clamav.net: " +
+                (output.Length > 600 ? output[..600] : output).ReplaceLineEndings(" | "));
             foreach (Match m in Regex.Matches(output, @"([A-Za-z]+)\s*[:=]\s*(\d+)"))
             {
                 if (uint.TryParse(m.Groups[2].Value, out var v))
@@ -199,9 +204,10 @@ public sealed class CvdUpdater
     private bool IsUpToDate(string name, string[] candidates, Dictionary<string, uint> remoteVersions)
     {
         var key = name.Split('.')[0];
-        if (!remoteVersions.TryGetValue(key, out var remote)) return false;
         var local = GetLocalVersion(candidates);
-        return local > 0 && local >= remote;
+        var upToDate = remoteVersions.TryGetValue(key, out var remote) && local > 0 && local >= remote;
+        DebugLog.Write("Update", $"version check {name}: local={local} remote={(remoteVersions.TryGetValue(key, out var r) ? r : 0)} -> {(upToDate ? "SKIP" : "download")}");
+        return upToDate;
     }
 
     /// <summary>Downloads a single loose signature file (e.g. https://mirror/custom.hdb).</summary>
