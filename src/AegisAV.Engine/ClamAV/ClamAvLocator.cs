@@ -55,8 +55,7 @@ public static class ClamAvLocator
         if (!string.IsNullOrEmpty(pf86))
             yield return Path.Combine(pf86, "ClamAV");
 
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (var entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            yield return entry;
+        // no PATH lookup: a user-writable PATH entry must never supply the engine binaries
+        // that the service executes as SYSTEM
     }
 }

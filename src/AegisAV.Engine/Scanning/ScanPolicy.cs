@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AegisAV.Shared;
 
 namespace AegisAV.Engine.Scanning;
@@ -52,13 +53,35 @@ public sealed class ScanPolicy
 
     private void AddPrefix(string path)
     {
-        var p = path.Replace('/', '\\').TrimEnd('\\').ToLowerInvariant();
+        var p = NormalizePath(path).TrimEnd('\\').ToLowerInvariant();
         if (p.Length > 0) _prefixes.Add(p);
     }
 
+    /// <summary>Unifies separators, strips the \\?\ prefix and expands 8.3 short names (PROGRA~1) so all path forms match.</summary>
+    private static string NormalizePath(string path)
+    {
+        var p = path.Replace('/', '\\');
+        if (p.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) p = @"\\" + p[7..];
+        else if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) p = p[4..];
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var sb = new System.Text.StringBuilder(1024);
+                uint len = GetLongPathNameW(p, sb, (uint)sb.Capacity);
+                if (len > 0 && len <= (uint)sb.Capacity) p = sb.ToString();
+            }
+            catch { }
+        }
+        return p;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(string lpszShortPath, System.Text.StringBuilder lpszLongPath, uint cchBuffer);
+
     public bool IsExcluded(string path)
     {
-        var lower = path.Replace('/', '\\').ToLowerInvariant();
+        var lower = NormalizePath(path).ToLowerInvariant();
         var withSep = lower.EndsWith('\\') ? lower : lower + "\\";
 
         foreach (var prefix in _prefixes)

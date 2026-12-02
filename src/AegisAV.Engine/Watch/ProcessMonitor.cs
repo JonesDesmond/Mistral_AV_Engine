@@ -75,6 +75,15 @@ public sealed class ProcessMonitor : IDisposable
                 try
                 {
                     using var proc = Process.GetProcessById(pid);
+                    // the PID may have been recycled or the image replaced since the scan:
+                    // only kill when the process still runs the exact file that was scanned
+                    string? currentPath = null;
+                    try { currentPath = proc.MainModule?.FileName; } catch { }
+                    if (!string.Equals(currentPath, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        DebugLog.Write("RealTime", $"not stopping pid {pid}: it no longer runs {path} (now {currentPath ?? "unknown"})");
+                        return;
+                    }
                     proc.Kill(entireProcessTree: true);
                     DebugLog.Write("RealTime", $"stopped malicious process {pid} {path} ({threat.ThreatName})");
                 }

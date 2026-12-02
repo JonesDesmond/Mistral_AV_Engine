@@ -12,13 +12,20 @@ public static class AuthenticodeVerifier
 
     private const uint WtdUiNone = 2;
     private const uint WtdRevokeNone = 0;
+    private const uint WtdRevokeWholeChain = 1;
     private const uint WtdChoiceFile = 1;
     private const uint WtdStateActionVerify = 1;
     private const uint WtdStateActionClose = 2;
     private const uint WtdRevocationCheckNone = 0x10;
+    private const uint WtdRevocationCheckChain = 0x40;
     private const uint WtdCacheOnlyUrlRetrieval = 0x1000;
 
-    public static bool IsSignedAndTrusted(string path)
+    /// <param name="strictRevocation">
+    /// true = also check certificate revocation (used before executing a binary as SYSTEM:
+    /// fail closed). false = cache-only, no revocation check (used for the protected-file
+    /// decision, where an offline revocation failure must not mark a signed file as untrusted).
+    /// </param>
+    public static bool IsSignedAndTrusted(string path, bool strictRevocation = false)
     {
         if (!OperatingSystem.IsWindows()) return false;
         var fileInfo = new WINTRUST_FILE_INFO
@@ -34,11 +41,13 @@ public static class AuthenticodeVerifier
             {
                 cbStruct = (uint)Marshal.SizeOf<WINTRUST_DATA>(),
                 dwUIChoice = WtdUiNone,
-                fdwRevocationChecks = WtdRevokeNone,
+                fdwRevocationChecks = strictRevocation ? WtdRevokeWholeChain : WtdRevokeNone,
                 dwUnionChoice = WtdChoiceFile,
                 pFile = pFile,
                 dwStateAction = WtdStateActionVerify,
-                dwProvFlags = WtdRevocationCheckNone | WtdCacheOnlyUrlRetrieval
+                dwProvFlags = strictRevocation
+                    ? WtdRevocationCheckChain
+                    : WtdRevocationCheckNone | WtdCacheOnlyUrlRetrieval
             };
             var action = GenericVerifyV2;
             int result = WinVerifyTrust(IntPtr.Zero, ref action, ref data);

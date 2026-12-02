@@ -71,13 +71,14 @@ public sealed class QuarantineManager
         var key = RandomNumberGenerator.GetBytes(32);
         long size;
 
+        string sha256;
         try
         {
             await using (var input = new FileStream(threat.FilePath, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, ChunkSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
             await using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, ChunkSize, FileOptions.Asynchronous))
             {
-                size = await EncryptAsync(input, output, key, ct).ConfigureAwait(false);
+                (size, sha256) = await EncryptAsync(input, output, key, ct).ConfigureAwait(false);
             }
         }
         catch
@@ -136,11 +137,16 @@ public sealed class QuarantineManager
             throw new FriendlyException("The file could not be removed, so it was not quarantined. " + reason, deleteError);
         }
 
+        // the file can change between scanning and quarantining; flag it if the vaulted
+        // bytes no longer match the hash that was recorded at detection time
+        if (!string.IsNullOrEmpty(threat.Sha256) && !string.Equals(threat.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+            DebugLog.Write("Quarantine", $"hash mismatch for {threat.FilePath}: scanned {threat.Sha256}, vaulted {sha256} (file changed in between)");
+
         Changed?.Invoke();
         return record;
     }
 
-    private static async Task<long> EncryptAsync(Stream input, Stream output, byte[] key, CancellationToken ct)
+    private static async Task<(long Size, string Sha256)> EncryptAsync(Stream input, Stream output, byte[] key, CancellationToken ct)
     {
         var baseNonce = RandomNumberGenerator.GetBytes(NonceSize);
         var header = new byte[4 + NonceSize + 4];
@@ -159,6 +165,7 @@ public sealed class QuarantineManager
         var lenBuf = new byte[4];
         long total = 0;
         long index = 0;
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
         int len = await input.ReadAtLeastAsync(plain, ChunkSize, throwOnEndOfStream: false, ct).ConfigureAwait(false);
         while (true)
@@ -171,6 +178,7 @@ public sealed class QuarantineManager
 
             ChunkNonce(baseNonce, index, nonce);
             ChunkAad(index, final, aad);
+            hasher.AppendData(plain, 0, len);
             aes.Encrypt(nonce, plain.AsSpan(0, len), cipher.AsSpan(0, len), tag, aad);
             BinaryPrimitives.WriteInt32LittleEndian(lenBuf, len);
             await output.WriteAsync(lenBuf, ct).ConfigureAwait(false);
@@ -184,7 +192,7 @@ public sealed class QuarantineManager
         }
         CryptographicOperations.ZeroMemory(plain);
         CryptographicOperations.ZeroMemory(next);
-        return total;
+        return (total, Convert.ToHexString(hasher.GetHashAndReset()));
     }
 
     private static async Task DecryptAsync(Stream input, Stream output, byte[] key, CancellationToken ct)
@@ -295,6 +303,8 @@ public sealed class QuarantineManager
 
     private static async Task DecryptV1Async(Stream input, Stream output, byte[] key, CancellationToken ct)
     {
+        // v1 read the whole file into memory; refuse absurd sizes instead of exhausting RAM
+        if (input.Length > 2L * 1024 * 1024 * 1024) throw new InvalidDataException("Quarantine file is too large to restore.");
         var all = new byte[input.Length];
         await input.ReadExactlyAsync(all, ct).ConfigureAwait(false);
         if (all.Length < 4 + NonceSize + TagSize) throw new InvalidDataException("Quarantine file is corrupted.");
@@ -429,8 +439,8 @@ public sealed class QuarantineManager
 
     /// <summary>
     /// Vault files: full control for SYSTEM, Administrators and the creating account; other
-    /// local users may only read/delete them so items quarantined by the service can be
-    /// restored or deleted from the app. Content stays encrypted either way.
+    /// local users may only read them (no delete/write) so items quarantined by the service
+    /// can still be restored from the app. Content stays encrypted either way.
     /// </summary>
     private static void RestrictPermissions(string path)
     {
@@ -444,7 +454,7 @@ public sealed class QuarantineManager
             security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
             security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, AccessControlType.Allow));
             security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
-                FileSystemRights.Read | FileSystemRights.Delete | FileSystemRights.WriteAttributes, AccessControlType.Allow));
+                FileSystemRights.Read, AccessControlType.Allow));
             fileInfo.SetAccessControl(security);
             File.SetAttributes(path, FileAttributes.ReadOnly | FileAttributes.Hidden);
         }

@@ -23,6 +23,24 @@ internal sealed class PipeClient : IAsyncDisposable
 
     public StreamReader Reader { get; }
 
+    /// <summary>
+    /// True when the connected client process runs as a member of the local Administrators
+    /// group. Fails closed: any impersonation problem counts as "not admin".
+    /// </summary>
+    public bool ClientIsAdmin()
+    {
+        try
+        {
+            bool admin = false;
+            _pipe.RunAsClient(() => admin = WindowsIdentity.GetCurrent().IsInRole(WindowsBuiltInRole.Administrator));
+            return admin;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<bool> SendAsync(PipeMessage message, CancellationToken ct)
     {
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
