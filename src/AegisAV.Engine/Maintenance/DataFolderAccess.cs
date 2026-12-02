@@ -57,4 +57,38 @@ public static class DataFolderAccess
             DebugLog.Write("Service", "could not protect " + path + ": " + ex.Message);
         }
     }
+
+    /// <summary>
+    /// Restricts a sensitive shared directory to SYSTEM, Administrators and the creating
+    /// account. With <paramref name="usersMayCreateFiles"/> other authenticated users may
+    /// still create files (but not delete them: no DeleteChild), which keeps the app working
+    /// for the primary user while stopping other local users from deleting vault items or
+    /// planting files. Inheritance is blocked; files inside keep their own ACLs.
+    /// </summary>
+    public static void ProtectSharedDirectory(string dir, bool usersMayCreateFiles)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var info = new DirectoryInfo(dir);
+            var security = info.GetAccessControl();
+            security.SetAccessRuleProtection(true, false);
+            void Add(System.Security.Principal.SecurityIdentifier sid, FileSystemRights rights) =>
+                security.AddAccessRule(new FileSystemAccessRule(sid, rights,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None, AccessControlType.Allow));
+            Add(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl);
+            Add(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl);
+            Add(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl);
+            var userRights = FileSystemRights.Read | FileSystemRights.Execute;
+            if (usersMayCreateFiles) userRights |= FileSystemRights.Write;
+            Add(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null), userRights);
+            info.SetAccessControl(security);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("Service", "could not protect " + dir + ": " + ex.Message);
+        }
+    }
 }

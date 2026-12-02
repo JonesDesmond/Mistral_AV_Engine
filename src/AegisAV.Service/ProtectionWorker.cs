@@ -57,6 +57,10 @@ public sealed class ProtectionWorker : BackgroundService
         _settings = AppSettings.Load(DataPaths.SettingsFile);
         SanitizeServiceSettings(_settings);
         DataFolderAccess.ProtectSharedFile(DataPaths.SettingsFile);
+        // other local users may create (but not delete) vault items and may not add YARA
+        // rules that this SYSTEM process would load
+        DataFolderAccess.ProtectSharedDirectory(DataPaths.QuarantineDir, usersMayCreateFiles: true);
+        DataFolderAccess.ProtectSharedDirectory(DataPaths.RulesDir, usersMayCreateFiles: false);
         var quarantine = new QuarantineManager(DataPaths.QuarantineDir, DataPaths.DatabaseFile);
         var log = new DetectionLog(DataPaths.DatabaseFile);
         var allow = new AllowList(DataPaths.DatabaseFile);

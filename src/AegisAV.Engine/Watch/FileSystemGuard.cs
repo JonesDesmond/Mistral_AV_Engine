@@ -17,6 +17,8 @@ public sealed class FileSystemGuard : IDisposable
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly object _gate = new();
     private Channel<string>? _queue;
+    /// <summary>Paths that arrived while the bounded queue was full; never dropped, so a flood of file events cannot evict a malicious file's event.</summary>
+    private HashSet<string>? _overflow;
     private CancellationTokenSource? _cts;
     private Task? _consumer;
 
@@ -48,7 +50,8 @@ public sealed class FileSystemGuard : IDisposable
         lock (_gate)
         {
             _cts = new CancellationTokenSource();
-            _queue = Channel.CreateBounded<string>(new BoundedChannelOptions(50_000) { FullMode = BoundedChannelFullMode.DropOldest });
+            _queue = Channel.CreateBounded<string>(new BoundedChannelOptions(50_000) { FullMode = BoundedChannelFullMode.Wait });
+            _overflow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var dir in directories)
             {
                 var watcher = CreateWatcher(dir);
@@ -113,6 +116,7 @@ public sealed class FileSystemGuard : IDisposable
             _watchers.Clear();
             try { _cts?.Cancel(); } catch { }
             _queue?.Writer.TryComplete();
+            _overflow?.Clear();
             consumer = _consumer;
             _consumer = null;
         }
@@ -127,7 +131,16 @@ public sealed class FileSystemGuard : IDisposable
 
     private void OnFsEvent(object sender, FileSystemEventArgs e) => Enqueue(e.FullPath);
 
-    private void Enqueue(string path) => _queue?.Writer.TryWrite(path);
+    private void Enqueue(string path)
+    {
+        var q = _queue;
+        if (q == null) return;
+        if (!q.Writer.TryWrite(path))
+        {
+            // queue full: keep the path in the overflow set instead of dropping it
+            lock (_gate) _overflow?.Add(path);
+        }
+    }
 
     private async Task ConsumeAsync(Channel<string> queue, CancellationToken ct)
     {
@@ -138,6 +151,18 @@ public sealed class FileSystemGuard : IDisposable
         {
             try
             {
+                List<string>? extra = null;
+                lock (_gate)
+                {
+                    if (_overflow is { Count: > 0 })
+                    {
+                        extra = _overflow.ToList();
+                        _overflow.Clear();
+                    }
+                }
+                if (extra != null)
+                    foreach (var p in extra) lastSeen[p] = DateTime.UtcNow;
+
                 while (queue.Reader.TryRead(out var path))
                     lastSeen[path] = DateTime.UtcNow;
 
