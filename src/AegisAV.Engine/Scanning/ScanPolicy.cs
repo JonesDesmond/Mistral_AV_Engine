@@ -52,13 +52,22 @@ public sealed class ScanPolicy
 
     private void AddPrefix(string path)
     {
-        var p = path.Replace('/', '\\').TrimEnd('\\').ToLowerInvariant();
+        var p = NormalizePath(path).TrimEnd('\\').ToLowerInvariant();
         if (p.Length > 0) _prefixes.Add(p);
+    }
+
+    /// <summary>Unifies separators and strips the \\?\ extended-length prefix so both forms match.</summary>
+    private static string NormalizePath(string path)
+    {
+        var p = path.Replace('/', '\\');
+        if (p.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) return @"\\" + p[7..];
+        if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) return p[4..];
+        return p;
     }
 
     public bool IsExcluded(string path)
     {
-        var lower = path.Replace('/', '\\').ToLowerInvariant();
+        var lower = NormalizePath(path).ToLowerInvariant();
         var withSep = lower.EndsWith('\\') ? lower : lower + "\\";
 
         foreach (var prefix in _prefixes)

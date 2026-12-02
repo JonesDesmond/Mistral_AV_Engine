@@ -91,7 +91,7 @@ public sealed class AppSettings
             AutoQuarantine = false;
             EnableHeuristics = false;
             HeuristicRiskThreshold = 10;
-            if (Mirror.Equals("https://database.clamav.net", StringComparison.OrdinalIgnoreCase)) Mirror = string.Empty;
+            if (string.Equals(Mirror, "https://database.clamav.net", StringComparison.OrdinalIgnoreCase)) Mirror = string.Empty;
             if (MaxFileSizeMB > 1024) MaxFileSizeMB = 100;
             SettingsVersion = CurrentVersion;
         }
@@ -115,4 +115,14 @@ public sealed class AppSettings
 
     public AppSettings Clone() =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
+
+    /// <summary>Serializes with the same options <see cref="Load"/> reads, for sending over the pipe.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+
+    public static AppSettings? FromJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions); }
+        catch (JsonException) { return null; }
+    }
 }

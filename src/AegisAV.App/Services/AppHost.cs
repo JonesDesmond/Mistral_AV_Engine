@@ -252,7 +252,7 @@ public sealed class AppHost : IDisposable
     public async Task SetShieldAsync(bool on)
     {
         Settings.RealTimeProtection = on;
-        SaveSettingsFile();
+        await PersistSettingsAsync().ConfigureAwait(false);
         DebugLog.Write("Shield", "set to " + (on ? "ON" : "OFF"));
         if (ServiceConnected)
             await Service.SendAsync(new PipeMessage { Type = "setShield", Enabled = on }).ConfigureAwait(false);
@@ -263,14 +263,26 @@ public sealed class AppHost : IDisposable
     /// <summary>Persists settings, tells the service, applies engine limits.</summary>
     public async Task SaveSettingsAsync()
     {
-        SaveSettingsFile();
+        bool viaService = ServiceConnected;
+        await PersistSettingsAsync().ConfigureAwait(false);
         bool clamdChanged = ClamConfig.WriteAll(Settings);
-        if (ServiceConnected)
-            await Service.SendAsync(new PipeMessage { Type = "reloadSettings" }).ConfigureAwait(false);
-        else if (clamdChanged)
+        if (!viaService && clamdChanged)
             await Engine.RestartIfOwnedAsync(_cts.Token).ConfigureAwait(false);
+        // when the service is connected it applied the settings when it saved them ("saveSettings")
         ApplyLocalProtection();
         StatusChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// When the service is installed it owns the (ACL-protected) settings file, so the app
+    /// sends the new settings over the pipe instead of writing the file directly.
+    /// </summary>
+    private Task PersistSettingsAsync()
+    {
+        if (ServiceConnected)
+            return Service.SendAsync(new PipeMessage { Type = "saveSettings", SettingsJson = Settings.ToJson() });
+        SaveSettingsFile();
+        return Task.CompletedTask;
     }
 
     private void SaveSettingsFile()

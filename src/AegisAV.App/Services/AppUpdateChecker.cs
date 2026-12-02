@@ -11,10 +11,22 @@ public sealed record AppRelease(Version Version, string Url, string Name);
 /// <summary>Checks (at most once a day) whether a newer AegisAV release has been published.</summary>
 public static class AppUpdateChecker
 {
+    // the update feed and the release link it returns are pinned to the official GitHub
+    // endpoints, so a tampered settings file cannot redirect the user to a lookalike page
+    private const string OfficialFeedHost = "api.github.com";
+    private const string OfficialReleaseHost = "github.com";
+
     public static async Task<AppRelease?> CheckAsync(AppSettings settings, bool force, CancellationToken ct)
     {
         if (!settings.CheckForAppUpdates && !force) return null;
         if (string.IsNullOrWhiteSpace(settings.AppUpdateFeed)) return null;
+        if (!Uri.TryCreate(settings.AppUpdateFeed, UriKind.Absolute, out var feedUri) ||
+            !feedUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ||
+            !feedUri.Host.Equals(OfficialFeedHost, StringComparison.OrdinalIgnoreCase))
+        {
+            DebugLog.Write("AppUpdate", "ignoring non-official update feed: " + settings.AppUpdateFeed);
+            return null;
+        }
         var state = StateStore.Read();
         if (!force && state.LastAppUpdateCheckUtc is { } last && DateTime.UtcNow - last < TimeSpan.FromDays(1)) return null;
 
@@ -38,7 +50,10 @@ public static class AppUpdateChecker
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest)) return null;
             var current = typeof(AppUpdateChecker).Assembly.GetName().Version ?? new Version(0, 0);
             DebugLog.Write("AppUpdate", $"latest={latest} current={current}");
-            return latest > new Version(current.Major, current.Minor, Math.Max(0, current.Build)) && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            bool urlOk = Uri.TryCreate(url, UriKind.Absolute, out var releaseUri) &&
+                         releaseUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) &&
+                         releaseUri.Host.Equals(OfficialReleaseHost, StringComparison.OrdinalIgnoreCase);
+            return latest > new Version(current.Major, current.Minor, Math.Max(0, current.Build)) && urlOk
                 ? new AppRelease(latest, url, name)
                 : null;
         }

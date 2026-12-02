@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AegisAV.Engine.Trust;
 using AegisAV.Shared;
 using AegisAV.Shared.Models;
 
@@ -62,6 +63,15 @@ public sealed class ClamdHost : IDisposable
             if (install == null)
             {
                 Set(EngineState.NotInstalled, "The ClamAV scan engine is missing. Please reinstall AegisAV.");
+                return State;
+            }
+
+            // never execute an engine binary that is not a trusted, digitally signed build:
+            // the service runs this as SYSTEM, so an unsigned clamd.exe would be code execution
+            if (!AuthenticodeVerifier.IsSignedAndTrusted(install.ClamdPath, strictRevocation: true))
+            {
+                DebugLog.Write("Engine", "refusing to start clamd without a valid signature: " + install.ClamdPath);
+                Set(EngineState.Failed, "The scan engine binary is not a trusted, digitally signed ClamAV build. Please reinstall AegisAV.");
                 return State;
             }
 

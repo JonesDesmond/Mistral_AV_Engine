@@ -129,21 +129,33 @@ public sealed class ClamdClient
     /// <summary>Reads a NUL-terminated reply.</summary>
     internal static async Task<string> ReadReplyAsync(Stream stream, CancellationToken ct)
     {
-        var bytes = new List<byte>(64);
-        var one = new byte[1];
-        while (true)
+        var buffer = ArrayPool<byte>.Shared.Rent(4096);
+        try
         {
-            int r = await stream.ReadAsync(one, ct).ConfigureAwait(false);
-            if (r == 0)
+            using var bytes = new MemoryStream(64);
+            while (true)
             {
-                if (bytes.Count == 0) throw new IOException("clamd closed the connection.");
-                break;
+                int r = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+                if (r == 0)
+                {
+                    if (bytes.Length == 0) throw new IOException("clamd closed the connection.");
+                    break;
+                }
+                int nul = Array.IndexOf(buffer, (byte)0, 0, r);
+                if (nul >= 0)
+                {
+                    bytes.Write(buffer, 0, nul);
+                    break;
+                }
+                bytes.Write(buffer, 0, r);
+                if (bytes.Length > 64 * 1024) throw new IOException("clamd reply too long.");
             }
-            if (one[0] == 0) break;
-            bytes.Add(one[0]);
-            if (bytes.Count > 64 * 1024) throw new IOException("clamd reply too long.");
+            return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length).Trim();
         }
-        return Encoding.UTF8.GetString(bytes.ToArray()).Trim();
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static readonly Regex SessionPrefix = new(@"^\d+:\s*", RegexOptions.Compiled);

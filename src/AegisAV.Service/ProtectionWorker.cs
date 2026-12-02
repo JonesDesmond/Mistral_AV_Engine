@@ -55,6 +55,8 @@ public sealed class ProtectionWorker : BackgroundService
         DebugLog.Write("Service", $"starting, data={DataPaths.DataDir}");
 
         _settings = AppSettings.Load(DataPaths.SettingsFile);
+        SanitizeServiceSettings(_settings);
+        DataFolderAccess.ProtectSharedFile(DataPaths.SettingsFile);
         var quarantine = new QuarantineManager(DataPaths.QuarantineDir, DataPaths.DatabaseFile);
         var log = new DetectionLog(DataPaths.DatabaseFile);
         var allow = new AllowList(DataPaths.DatabaseFile);
@@ -82,6 +84,28 @@ public sealed class ProtectionWorker : BackgroundService
     private Scanner CreateScanner() =>
         new(() => _host!.Client, _handler!, ScanPolicy.FromSettings(_settings, _host!.Install?.Directory), _yara);
 
+    /// <summary>
+    /// When running as SYSTEM, ignore engine-location overrides from the shared settings file:
+    /// the scan engine must always come from the trusted install directory, never from a
+    /// user-writable path.
+    /// </summary>
+    private static void SanitizeServiceSettings(AppSettings s)
+    {
+        if (!UserLocations.IsRunningAsSystem) return;
+        s.ClamAvDirectory = string.Empty;
+    }
+
+    /// <summary>
+    /// The generated engine configs are read by clamd/freshclam running as SYSTEM, so after
+    /// every rewrite they are locked down to SYSTEM/Admins/creator (a local user must not be
+    /// able to e.g. redirect clamd's LogFile).
+    /// </summary>
+    private static void SecureEngineConfig()
+    {
+        DataFolderAccess.ProtectSharedFile(ClamConfig.ClamdConfPath);
+        DataFolderAccess.ProtectSharedFile(ClamConfig.FreshclamConfPath);
+    }
+
     /// <summary>Real-time detections follow the user's auto-quarantine choice (protected files still wait).</summary>
     private ScannerOptions RealTimeOptions()
     {
@@ -98,6 +122,7 @@ public sealed class ProtectionWorker : BackgroundService
             try
             {
                 var state = await _host!.EnsureRunningAsync(ct).ConfigureAwait(false);
+                SecureEngineConfig();
                 if (state == EngineState.NoDefinitions)
                 {
                     await UpdateAsync(ct).ConfigureAwait(false);
@@ -184,17 +209,55 @@ public sealed class ProtectionWorker : BackgroundService
                 break;
 
             case "setShield":
+                // turning the machine-wide shield OFF needs an administrator; anyone may turn it on
+                if (!msg.Enabled && !client.ClientIsAdmin())
+                {
+                    DebugLog.Write("Service", "refused setShield=off from a non-admin client");
+                    await client.SendAsync(new PipeMessage { Type = "status", Status = BuildStatus() }, ct).ConfigureAwait(false);
+                    break;
+                }
                 _settings.RealTimeProtection = msg.Enabled;
-                try { _settings.Save(DataPaths.SettingsFile); } catch (Exception ex) { DebugLog.Write("Service", "settings save failed: " + ex.Message); }
+                try
+                {
+                    _settings.Save(DataPaths.SettingsFile);
+                    DataFolderAccess.ProtectSharedFile(DataPaths.SettingsFile);
+                }
+                catch (Exception ex) { DebugLog.Write("Service", "settings save failed: " + ex.Message); }
                 await ApplyShieldAsync().ConfigureAwait(false);
                 _lastStatusJson = string.Empty;
                 await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
                 break;
 
+            case "saveSettings":
+                // the app cannot write the (protected) settings file itself when the service
+                // is installed, so it sends the new settings here; the service validates them
+                try
+                {
+                    var incoming = AppSettings.FromJson(msg.SettingsJson);
+                    if (incoming == null) break;
+                    incoming.Normalize();
+                    SanitizeServiceSettings(incoming);
+                    if (!incoming.RealTimeProtection && _settings.RealTimeProtection && !client.ClientIsAdmin())
+                        incoming.RealTimeProtection = true; // shield-off needs admin, also via settings
+                    _settings = incoming;
+                    _settings.Save(DataPaths.SettingsFile);
+                    DataFolderAccess.ProtectSharedFile(DataPaths.SettingsFile);
+                    if (ClamConfig.WriteAll(_settings))
+                        await _host!.RestartIfOwnedAsync(ct).ConfigureAwait(false);
+                    SecureEngineConfig();
+                    await ApplyShieldAsync().ConfigureAwait(false);
+                    _lastStatusJson = string.Empty;
+                    await BroadcastStatusIfChangedAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) { DebugLog.Error("Service", "saveSettings failed", ex); }
+                break;
+
             case "reloadSettings":
                 _settings = AppSettings.Load(DataPaths.SettingsFile);
+                SanitizeServiceSettings(_settings);
                 if (ClamConfig.WriteAll(_settings))
                     await _host!.RestartIfOwnedAsync(ct).ConfigureAwait(false);
+                SecureEngineConfig();
                 await ApplyShieldAsync().ConfigureAwait(false);
                 _lastStatusJson = string.Empty;
                 await BroadcastStatusIfChangedAsync().ConfigureAwait(false);

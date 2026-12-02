@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using AegisAV.Engine.Trust;
 using AegisAV.Shared;
 using AegisAV.Shared.Models;
 using AegisAV.Shared.State;
@@ -23,6 +24,13 @@ public sealed class FreshclamRunner
         var install = ClamAvLocator.Find(settings.ClamAvDirectory);
         if (install == null)
             return Fail("The ClamAV updater (freshclam) is missing. Please reinstall AegisAV.", string.Empty);
+
+        // the service runs freshclam as SYSTEM: only a trusted, signed build may execute
+        if (!AuthenticodeVerifier.IsSignedAndTrusted(install.FreshclamPath, strictRevocation: true))
+        {
+            DebugLog.Write("Update", "refusing to run freshclam without a valid signature: " + install.FreshclamPath);
+            return Fail("The updater binary is not a trusted, digitally signed ClamAV build. Please reinstall AegisAV.", string.Empty);
+        }
 
         if (!await InProcessGate.WaitAsync(0, ct).ConfigureAwait(false))
             return Fail("An update is already running.", string.Empty);
